@@ -1,0 +1,10 @@
+Windows Registry Editor Version 5.00
+
+[HKEY_CURRENT_USER\Software\Google\Chrome\NativeMessagingHosts\com.velox.downloader]
+@="C:\\Users\\cellg\\Documents\\Velox V2\\extension-v2\\native-messaging-host.json"
+
+[HKEY_CURRENT_USER\Software\Mozilla\NativeMessagingHosts\com.velox.downloader]
+@="C:\\Users\\cellg\\Documents\\Velox V2\\extension-v2\\native-messaging-host.json"
+
+[HKEY_CURRENT_USER\Software\Microsoft\Edge\NativeMessagingHosts\com.velox.downloader]
+@="C:\\Users\\cellg\\Documents\\Velox V2\\extension-v2\\native-messaging-host.json"

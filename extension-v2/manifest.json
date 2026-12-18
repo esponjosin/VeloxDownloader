@@ -1,0 +1,66 @@
+{
+  "manifest_version": 3,
+  "name": "Velox Downloader V2",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsNIvZGUyW29J0R7WVQUr4MXFucl/7L1gPMusC+UcOtR10lx3KRc8/8myvZ2FuKt5J0/V0s78XcWQBQ6J3nC1z5OXQ3KBhwkwGCUhK+7W6Fpnmu6tbt/qnES4wsH+/lwr4lUB3KlOUbyFhIOQoDzhczCnzNGVtJT2KQz9CHP7kWso4LQpn7w94IklpUZnfAtxSCMipJvM2mDwoX/M00CxXtqnRN1/1JsyoOehrOndV++1EzYHtNZvchZtK7D9I6HEKjnHh0wiFos/vkJrx638IsB4WTxq329VIjUsjxcsfFfr2Fy/9elggFHTasJNs0YziLyFjwCioZwY01Ar6fhE4QIDAQAB",
+  "version": "1.0.0",
+  "description": "Next-gen download manager with native messaging",
+  "options_ui": {
+    "page": "src/pages/options/index.html",
+    "open_in_tab": false
+  },
+  "options_page": "src/pages/options/index.html",
+  "action": {
+    "default_popup": "src/pages/popup/index.html",
+    "default_icon": {
+      "32": "icon-32.png",
+      "128": "icon-128.png"
+    },
+    "default_title": "Velox Downloader"
+  },
+  "background": {
+    "service_worker": "src/pages/background/index.ts",
+    "type": "module"
+  },
+  "icons": {
+    "32": "icon-32.png",
+    "128": "icon-128.png"
+  },
+  "permissions": [
+    "activeTab",
+    "downloads",
+    "nativeMessaging",
+    "storage",
+    "contextMenus",
+    "tabs",
+    "cookies"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "src/pages/content/index.tsx"
+      ],
+      "css": [
+        "contentStyle.css"
+      ]
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "contentStyle.css",
+        "icon-128.png",
+        "icon-32.png"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ]
+}

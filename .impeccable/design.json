@@ -1,0 +1,151 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-07-30T00:00:00.000Z",
+  "title": "Design System: Velox Downloader",
+  "extensions": {
+    "colorMeta": {
+      "primary": { "role": "primary", "displayName": "Cyan Eléctrico", "canonical": "oklch(80% 0.15 196)", "tonalRamp": ["oklch(30% 0.08 196)", "oklch(40% 0.10 196)", "oklch(50% 0.12 196)", "oklch(60% 0.14 196)", "oklch(70% 0.15 196)", "oklch(80% 0.15 196)", "oklch(88% 0.10 196)", "oklch(95% 0.05 196)"] },
+      "accent": { "role": "accent", "displayName": "Púrpura Estudio", "canonical": "oklch(50% 0.18 295)", "tonalRamp": ["oklch(25% 0.12 295)", "oklch(32% 0.14 295)", "oklch(38% 0.16 295)", "oklch(44% 0.17 295)", "oklch(50% 0.18 295)", "oklch(60% 0.16 295)", "oklch(72% 0.12 295)", "oklch(88% 0.06 295)"] },
+      "destructive": { "role": "destructive", "displayName": "Rojo Señal", "canonical": "oklch(55% 0.22 25)", "tonalRamp": ["oklch(25% 0.14 25)", "oklch(33% 0.17 25)", "oklch(40% 0.19 25)", "oklch(48% 0.21 25)", "oklch(55% 0.22 25)", "oklch(65% 0.18 25)", "oklch(78% 0.12 25)", "oklch(92% 0.05 25)"] },
+      "surface-bg": { "role": "neutral", "displayName": "Fondo Estudio", "canonical": "oklch(3% 0.005 250)", "tonalRamp": ["oklch(1% 0.002 250)", "oklch(2% 0.003 250)", "oklch(3% 0.005 250)", "oklch(5% 0.006 250)", "oklch(8% 0.008 250)", "oklch(12% 0.010 250)", "oklch(20% 0.012 250)", "oklch(35% 0.015 250)"] },
+      "ink-primary": { "role": "neutral", "displayName": "Ink Primary", "canonical": "oklch(93% 0.005 250)", "tonalRamp": [] },
+      "ink-muted": { "role": "neutral", "displayName": "Ink Muted", "canonical": "oklch(60% 0.015 250)", "tonalRamp": [] }
+    },
+    "typographyMeta": {
+      "headline": { "displayName": "Headline", "purpose": "Títulos de diálogos y encabezados de panel. Solo 1-2 por vista." },
+      "title": { "displayName": "Title", "purpose": "Nombres de archivo, nombres de cola, títulos de sección." },
+      "body": { "displayName": "Body", "purpose": "Texto general, detalles de descarga, metadatos en tabla." },
+      "label": { "displayName": "Label", "purpose": "Etiquetas de sección, tabs, headers de tabla, badges." },
+      "mono": { "displayName": "Mono", "purpose": "Datos numéricos, velocidades, tamaños, dominios, IDs." }
+    },
+    "shadows": [
+      { "name": "card-resting", "value": "0 0 0 1px rgba(255,255,255,0.04), 0 4px 20px rgba(0,0,0,0.5)", "purpose": "Cards en reposo, filas de tabla." },
+      { "name": "card-hover", "value": "0 8px 30px rgba(0,0,0,0.6), 0 0 20px rgba(0,229,255,0.04)", "purpose": "Cards al hacer hover." },
+      { "name": "glow-primary", "value": "0 0 25px rgba(0,229,255,0.25)", "purpose": "Botón primario en hover — glow que indica acción principal." },
+      { "name": "glow-accent", "value": "0 0 25px rgba(124,58,237,0.25)", "purpose": "Elementos accent en hover." },
+      { "name": "glow-primary-sm", "value": "0 0 10px rgba(0,229,255,0.3)", "purpose": "Glow pequeño para badges y elementos seleccionados." },
+      { "name": "inner-glow", "value": "inset 0 0 10px rgba(0,229,255,0.1)", "purpose": "Foco interno para inputs activos y estados selected." },
+      { "name": "modal-ambient", "value": "0 25px 50px rgba(0,0,0,0.5)", "purpose": "Base shadow para modales y diálogos flotantes." },
+      { "name": "saas-card", "value": "0 0 0 1px rgba(255,255,255,0.04), 0 4px 20px rgba(0,0,0,0.5)", "purpose": "Default SaaS-style card shadow." }
+    ],
+    "motion": [
+      { "name": "ease-standout", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Easing predeterminado para entradas de diálogo y transiciones de cards." },
+      { "name": "ease-smooth", "value": "cubic-bezier(0.4, 0, 0.2, 1)", "purpose": "Easing para transiciones de estado (hover, focus, color)." },
+      { "name": "duration-hover", "value": "200ms", "purpose": "Duración para transiciones de hover y focus." },
+      { "name": "duration-enter", "value": "250ms", "purpose": "Duración para animaciones de entrada (dialog, tooltip)." },
+      { "name": "duration-exit", "value": "150ms", "purpose": "Duración para animaciones de salida." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Botón CTA principal. Usar para acción primaria por vista (Add Download, Save Settings).",
+      "html": "<button class=\"ds-btn-primary\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><line x1=\"12\" y1=\"5\" x2=\"12\" y2=\"19\"/><line x1=\"5\" y1=\"12\" x2=\"19\" y2=\"12\"/></svg><span>Add Download</span></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; background: #00E5FF; color: #000; border: none; border-radius: 9999px; font-family: Outfit, -apple-system, BlinkMacSystemFont, sans-serif; font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-primary:hover { background: #33ECFF; box-shadow: 0 0 25px rgba(0,229,255,0.25); transform: scale(1.03); } .ds-btn-primary:active { transform: scale(0.97); } .ds-btn-primary:focus-visible { outline: 2px solid #00E5FF; outline-offset: 2px; } .ds-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; } .ds-icon { width: 14px; height: 14px; flex-shrink: 0; }"
+    },
+    {
+      "name": "Ghost Icon Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Icon toolbar button para acciones secundarias (resume, stop, delete, settings).",
+      "html": "<button class=\"ds-btn-ghost\" title=\"Resume\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><polyline points=\"12 6 12 12 16 14\"/></svg></button>",
+      "css": ".ds-btn-ghost { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; background: transparent; color: #A0AEC0; border: none; border-radius: 8px; cursor: pointer; transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-ghost:hover { background: rgba(255,255,255,0.05); color: #FFF; transform: scale(1.05); } .ds-btn-ghost:active { transform: scale(0.95); } .ds-btn-ghost:focus-visible { outline: 2px solid #00E5FF; outline-offset: 2px; } .ds-btn-ghost:disabled { opacity: 0.35; cursor: not-allowed; transform: none; } .ds-icon { width: 16px; height: 16px; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input-default",
+      "description": "Campo de texto estándar para URLs, nombres de archivo, configuración.",
+      "html": "<div class=\"ds-input-wrap\"><input class=\"ds-input\" type=\"text\" placeholder=\"https://example.com/file.zip\" value=\"\"/></div>",
+      "css": ".ds-input-wrap { display: flex; } .ds-input { width: 100%; height: 40px; padding: 8px 12px; background: #030304; color: #FFF; border: 1px solid rgba(255,255,255,0.05); border-radius: 12px; font-family: Outfit, -apple-system, BlinkMacSystemFont, sans-serif; font-size: 13px; outline: none; transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); box-sizing: border-box; } .ds-input::placeholder { color: #8A94A6; } .ds-input:hover { border-color: rgba(0,229,255,0.3); } .ds-input:focus { border-color: #00E5FF; box-shadow: 0 0 0 2px rgba(0,229,255,0.2); } .ds-input:disabled { opacity: 0.5; cursor: not-allowed; }"
+    },
+    {
+      "name": "Dialog / Modal",
+      "kind": "custom",
+      "refersTo": "dialog-content",
+      "description": "Modal de configuración o confirmación con overlay oscuro y animación de entrada.",
+      "html": "<div class=\"ds-overlay\"><div class=\"ds-dialog\"><div class=\"ds-dialog-header\"><h3 class=\"ds-dialog-title\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#00E5FF\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z\"/></svg>Settings</h3><button class=\"ds-dialog-close\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" style=\"width:18px;height:18px;\"><line x1=\"18\" y1=\"6\" x2=\"6\" y2=\"18\"/><line x1=\"6\" y1=\"6\" x2=\"18\" y2=\"18\"/></svg></button></div><div class=\"ds-dialog-body\"><p class=\"ds-dialog-text\">Dialog content here.</p></div><div class=\"ds-dialog-footer\"><button class=\"ds-btn-ghost\">Cancel</button><button class=\"ds-btn-primary\" style=\"padding:7px 18px;\">Save</button></div></div></div>",
+      "css": ".ds-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.9); backdrop-filter: blur(12px); display: flex; align-items: center; justify-content: center; z-index: 50; } .ds-dialog { background: #08090C; border: 1px solid rgba(255,255,255,0.05); border-radius: 24px; width: 600px; max-width: 95vw; max-height: 90vh; overflow-y: auto; box-shadow: 0 25px 50px rgba(0,0,0,0.5); animation: ds-dialog-enter 0.25s cubic-bezier(0.16,1,0.3,1) forwards; display: flex; flex-direction: column; } @keyframes ds-dialog-enter { from { opacity: 0; transform: scale(0.95) translateY(8px); } to { opacity: 1; transform: scale(1) translateY(0); } } .ds-dialog-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px; border-bottom: 1px solid rgba(255,255,255,0.04); } .ds-dialog-title { font-family: Outfit, sans-serif; font-size: 15px; font-weight: 700; color: #FFF; margin: 0; display: flex; align-items: center; gap: 10px; letter-spacing: -0.02em; } .ds-dialog-close { background: transparent; border: none; color: #8A94A6; cursor: pointer; padding: 6px; border-radius: 12px; transition: all 0.2s; } .ds-dialog-close:hover { background: rgba(255,255,255,0.05); color: #FFF; } .ds-dialog-body { padding: 24px; flex: 1; overflow-y: auto; } .ds-dialog-text { font-family: Outfit, sans-serif; font-size: 12px; color: #8A94A6; line-height: 1.5; margin: 0; } .ds-dialog-footer { display: flex; gap: 8px; justify-content: flex-end; padding: 16px 24px; border-top: 1px solid rgba(255,255,255,0.04); } .ds-icon { width: 18px; height: 18px; flex-shrink: 0; } .ds-btn-ghost { display: inline-flex; align-items: center; padding: 6px 14px; background: transparent; color: #A0AEC0; border: none; border-radius: 12px; font-family: Outfit, sans-serif; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.2s; } .ds-btn-ghost:hover { background: rgba(255,255,255,0.05); color: #FFF; } .ds-btn-primary { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; background: #00E5FF; color: #000; border: none; border-radius: 9999px; font-family: Outfit, sans-serif; font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.2s; } .ds-btn-primary:hover { background: #33ECFF; box-shadow: 0 0 25px rgba(0,229,255,0.25); }"
+    },
+    {
+      "name": "Filter Sidebar Button",
+      "kind": "custom",
+      "refersTo": "filter-button-active",
+      "description": "Botón de filtro en sidebar con estado active/inactive. Usar para navegación de categorías (All, Video, Audio, etc.).",
+      "html": "<div style=\"display:flex;flex-direction:column;gap:4px;width:160px;\"><button class=\"ds-filter ds-filter-active\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z\"/><polyline points=\"14 2 14 8 20 8\"/></svg><span>All Files</span></button><button class=\"ds-filter\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><polygon points=\"23 7 16 12 23 17 23 7\"/><rect x=\"1\" y=\"5\" width=\"15\" height=\"14\" rx=\"2\" ry=\"2\"/></svg><span>Video</span></button><button class=\"ds-filter\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><polygon points=\"11 5 6 9 2 8 14 2 18 6 14.5 9.5 18 13 13.5 17.5 10 14 6 18 3 14 7 9.5 2 5 6.5 2 11 6.5 14 2.5 18 6.5 22 10 18.5 14 22 18 18 19 14 16.5 9 22 5 18 9.5 14 8 18 3 14 6.5 9\"/></svg><span>Audio</span></button></div>",
+      "css": ".ds-filter { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; background: rgba(10,11,14,0.5); border: 1px solid rgba(255,255,255,0.02); border-radius: 12px; color: #CBD5E1; font-family: Outfit, -apple-system, BlinkMacSystemFont, sans-serif; font-size: 13px; font-weight: 500; cursor: pointer; transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); text-align: left; overflow: hidden; } .ds-filter:hover { background: rgba(255,255,255,0.08); color: #FFF; border-color: rgba(255,255,255,0.15); transform: translateX(4px); } .ds-filter:active { transform: translateX(4px) scale(0.98); } .ds-filter-active { background: rgba(0,229,255,0.12); border-color: rgba(0,229,255,0.25); color: #FFF; box-shadow: 0 0 15px rgba(0,229,255,0.06); } .ds-filter-active:hover { background: rgba(0,229,255,0.15); border-color: rgba(0,229,255,0.3); transform: none; } .ds-icon { width: 16px; height: 16px; flex-shrink: 0; opacity: 0.7; } .ds-filter-active .ds-icon { opacity: 1; color: #00E5FF; }"
+    },
+    {
+      "name": "Download Card Row",
+      "kind": "custom",
+      "refersTo": "download-card",
+      "description": "Fila individual de descarga en la tabla principal. Muestra nombre, progreso, velocidad, estado.",
+      "html": "<div class=\"ds-dl-card\"><div class=\"ds-dl-info\"><div class=\"ds-dl-progress-ring\"></div><div class=\"ds-dl-meta\"><span class=\"ds-dl-name\">ubuntu-24.04-desktop-amd64.iso</span><span class=\"ds-dl-detail\"><span class=\"ds-dl-size\">4.8 GB</span><span class=\"ds-dl-dot\">·</span><span class=\"ds-dl-pct\">67%</span></span></div></div><div class=\"ds-dl-stats\"><span class=\"ds-dl-speed\">12.4 MB/s</span><span class=\"ds-dl-remaining\">2m 14s</span></div><div class=\"ds-dl-bar-wrap\"><div class=\"ds-dl-bar\" style=\"width:67%\"></div></div></div>",
+      "css": ".ds-dl-card { background: linear-gradient(180deg, rgba(8,9,12,0.85), rgba(5,5,7,0.95)); border: 1px solid rgba(255,255,255,0.04); border-radius: 12px; padding: 12px 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.4); transition: all 0.25s cubic-bezier(0.16,1,0.3,1); display: flex; flex-direction: column; gap: 8px; min-width: 0; } .ds-dl-card:hover { transform: translateY(-2px); border-color: rgba(0,229,255,0.2); box-shadow: 0 8px 30px rgba(0,0,0,0.6), 0 0 20px rgba(0,229,255,0.04); } .ds-dl-info { display: flex; align-items: center; gap: 10px; } .ds-dl-progress-ring { width: 8px; height: 8px; border-radius: 50%; background: #00E5FF; box-shadow: 0 0 8px rgba(0,229,255,0.4); flex-shrink: 0; } .ds-dl-meta { flex: 1; min-width: 0; } .ds-dl-name { font-family: Outfit, sans-serif; font-size: 13px; font-weight: 600; color: #FFF; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-dl-detail { font-family: Outfit, sans-serif; font-size: 11px; color: #8A94A6; display: flex; align-items: center; gap: 6px; } .ds-dl-stats { display: flex; align-items: center; gap: 12px; } .ds-dl-speed { font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 600; color: #00E5FF; } .ds-dl-remaining { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8A94A6; } .ds-dl-bar-wrap { height: 4px; background: rgba(255,255,255,0.06); border-radius: 2px; overflow: hidden; } .ds-dl-bar { height: 100%; background: linear-gradient(90deg, #00E5FF, #2962FF); border-radius: 2px; transition: width 0.3s ease; } .ds-dl-dot { color: rgba(255,255,255,0.15); }"
+    },
+    {
+      "name": "Speed Badge",
+      "kind": "custom",
+      "refersTo": "speed-badge",
+      "description": "Badge de velocidad actual en toolbar. Muestra velocidad numérica con glow animado.",
+      "html": "<div class=\"ds-speed\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#00E5FF\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><polygon points=\"13 2 3 14 12 14 11 22 21 10 12 10 13 2\"/></svg><span class=\"ds-speed-val\">34.2 MB/s</span></div>",
+      "css": ".ds-speed { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; background: rgba(0,229,255,0.05); border: 1px solid rgba(0,229,255,0.2); border-radius: 9999px; box-shadow: 0 0 10px rgba(0,229,255,0.3); } .ds-speed-val { font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700; color: #00E5FF; letter-spacing: -0.02em; } .ds-icon { width: 14px; height: 14px; flex-shrink: 0; } @keyframes ds-speed-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } } .ds-speed { animation: ds-speed-pulse 2s ease-in-out infinite; }"
+    },
+    {
+      "name": "Toolbar Brand",
+      "kind": "custom",
+      "refersTo": "toolbar-brand",
+      "description": "Sección de marca en toolbar con logo, nombre y badge de estado.",
+      "html": "<div class=\"ds-brand\"><div class=\"ds-brand-logo\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#00E5FF\" stroke-width=\"2\"><polygon points=\"13 2 3 14 12 14 11 22 21 10 12 10 13 2\"/></svg></div><div class=\"ds-brand-text\"><span class=\"ds-brand-name\">velox</span><span class=\"ds-brand-sub\">Downloader</span></div><div class=\"ds-brand-dot\"></div></div>",
+      "css": ".ds-brand { display: flex; align-items: center; gap: 10px; } .ds-brand-logo { width: 32px; height: 32px; background: #0F1116; border: 1px solid rgba(255,255,255,0.06); border-radius: 8px; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 10px rgba(0,229,255,0.3); } .ds-brand-logo svg { width: 18px; height: 18px; } .ds-brand-text { display: flex; flex-direction: column; line-height: 1.1; } .ds-brand-name { font-family: Outfit, sans-serif; font-size: 14px; font-weight: 700; background: linear-gradient(135deg, #00E5FF, #2962FF); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; letter-spacing: -0.02em; } .ds-brand-sub { font-family: Outfit, sans-serif; font-size: 10px; font-weight: 600; color: #A0AEC0; letter-spacing: 0.05em; text-transform: uppercase; opacity: 0.8; } .ds-brand-dot { width: 8px; height: 8px; background: #00FF88; border-radius: 50%; border: 2px solid #050608; box-shadow: 0 0 8px #00FF88; margin-left: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "El Estudio Premium",
+    "overview": "Velox es un estudio premium sobre fondo oscuro. Cada elemento está donde tiene que estar: preciso, iluminado, profesional. No hay ruido decorativo ni adornos que distraigan de la tarea. Las herramientas de descarga se presentan con la claridad de un panel de control suizo: información jerárquica, controles táctiles con feedback inmediato, y una atmósfera técnica pero refinada.\n\nEl diseño rechaza explícitamente la estética sobrecargada de IDM y JDownloader. Donde esas apps usan paneles densos, iconos genéricos y borders excesivos, Velox usa espacios abiertos, glows sutiles como acentos y una tipografía limpia que comunica confianza. La oscuridad del fondo no es 'modo oscuro por defecto' sino atelier lighting: el contenido se ilumina, el fondo desaparece.",
+    "keyCharacteristics": [
+      "Estudio premium. Herramientas profesionales sobre fondo oscuro. Cada tool en su lugar, sin ruido.",
+      "Táctil y preciso. Cada interacción responde: hover eleva 2px, active escala 0.98, glows aparecen al contacto. La UI se siente física.",
+      "Luz como jerarquía. Los glows no son decorativos — marcan interactividad, estado activo y progreso.",
+      "Información clara, no ruido. Datos de descarga visibles de un vistazo."
+    ],
+    "rules": [
+      { "name": "The Cyan Command Rule", "body": "El cyan primario (#00E5FF) se reserva exclusivamente para elementos interactivos y de estado. Nunca se usa como fondo decorativo o relleno pasivo.", "section": "colors" },
+      { "name": "The One Family Rule", "body": "Outfit lo lleva todo — headlines, body, labels, buttons. JetBrains Mono es la única excepción, y solo para datos.", "section": "typography" },
+      { "name": "The Mono-For-Data Rule", "body": "Si un valor es numérico, fecha, o identificador que el usuario podría copiar o comparar, va en JetBrains Mono. Si es texto narrativo, va en Outfit.", "section": "typography" },
+      { "name": "The Premium Lift Rule", "body": "Todo elemento interactivo responde al hover con translateY(-2px) y border glow. Plano en reposo; vivo en interacción.", "section": "elevation" },
+      { "name": "The No-Drop-Shadow-Default Rule", "body": "Las sombras con blur oscuro solo aparecen en modales y menús flotantes. Cards y paneles usan glows y bordes.", "section": "elevation" },
+      { "name": "The Tactile Response Rule", "body": "Todo elemento clickeable tiene active:scale-[0.98]. Excepción: botones pill usan active:scale-[0.97] y hover:scale-[1.03].", "section": "components" }
+    ],
+    "dos": [
+      "Usar cyan primario solo para elementos interactivos y de estado activo.",
+      "Mantener al menos 4.5:1 de contraste en todo texto body contra su fondo.",
+      "Aplicar translateY(-2px) en hover de toda superficie interactiva.",
+      "Usar JetBrains Mono para todo valor numérico que el usuario pueda comparar entre filas.",
+      "Escalar botones primarios a 1.03 en hover y 0.97 en active.",
+      "Mantener el fondo estudio (#030304) como superficie base.",
+      "Usar el gradiente animado cyan→blue→purple para progress bars activos."
+    ],
+    "donts": [
+      "No imitar IDM o JDownloader — nada de paneles densos, iconos genéricos, estética de software de los 2000s.",
+      "No usar cyan como fondo decorativo o relleno pasivo.",
+      "No mezclar una segunda sans-serif con Outfit.",
+      "No usar drop-shadow en cards o paneles — solo modales y menús flotantes.",
+      "No poner display fonts en labels, botones o data UI.",
+      "No animar layout properties (width, height, top, left) — solo transform y opacity.",
+      "No usar side-stripe borders como acento decorativo.",
+      "No usar gradient text.",
+      "No implementar glassmorphism decorativo.",
+      "No usar numbered section markers como scaffolding visual.",
+      "No poner texto que desborde su contenedor en tablet/mobile."
+    ]
+  }
+}

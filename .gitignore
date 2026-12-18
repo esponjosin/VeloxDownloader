@@ -1,0 +1,58 @@
+# === Node.js / pnpm ===
+node_modules/
+.pnpm-store/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# === Build outputs ===
+dist/
+dist_chrome/
+dist_firefox/
+release/
+.next/
+out/
+build/
+
+# === Tauri ===
+src-tauri/target/
+src-tauri/gen/
+src-tauri/target/
+
+# === Rust ===
+target/
+Cargo.lock
+*.rs.bak
+
+# === IDE / Editor ===
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# === Environment / secrets ===
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+secret.txt
+
+# === OS ===
+desktop.ini
+
+# === Extension ===
+extension-v2/node_modules/
+extension-v2/.vite/
+extension-v2/dist_chrome/
+extension-v2/dist_firefox/
+
+# === App ===
+app/node_modules/
+app/dist/
+app/src-tauri/target/

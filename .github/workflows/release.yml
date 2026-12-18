@@ -1,0 +1,154 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (e.g. v0.1.0)'
+        required: false
+        default: ''
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTUP_TOOLCHAIN: stable
+
+jobs:
+  build:
+    name: Build Windows Installers + Extensions
+    runs-on: windows-latest
+    outputs:
+      release_tag: ${{ steps.tag.outputs.tag }}
+      nsis_path: ${{ steps.nsis_path.outputs.path }}
+      msi_path: ${{ steps.msi_path.outputs.path }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release tag
+        id: tag
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if (-not $tag) { $tag = "${{ github.event.inputs.tag }}" }
+          if (-not $tag) { $tag = "v${{ env.VERSION }}" }
+          Write-Host "Release tag: $tag"
+          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          components: llvm-tools-preview
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+          cache-dependency-path: '**/pnpm-lock.yaml'
+
+      - name: Install pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@9 --activate
+
+      - name: Build frontend (Tauri app)
+        working-directory: ./app
+        run: |
+          npm install
+          npm run build
+
+      - name: Build Tauri app (release)
+        working-directory: ./app
+        run: |
+          npm run tauri build
+
+      - name: Build Chrome extension
+        working-directory: ./extension-v2
+        run: |
+          npm install
+          npm run build
+
+      - name: Build Firefox extension
+        working-directory: ./extension-v2
+        run: |
+          npm install
+          npm run build:firefox
+
+      - name: Locate NSIS installer
+        id: nsis_path
+        run: |
+          $path = Get-ChildItem -Path "./app/src-tauri/target/release/bundle/nsis/*.exe" | Select-Object -First 1
+          echo "path=$($path.FullName)" >> $env:GITHUB_OUTPUT
+
+      - name: Locate MSI installer
+        id: msi_path
+        run: |
+          $path = Get-ChildItem -Path "./app/src-tauri/target/release/bundle/msi/*.msi" | Select-Object -First 1
+          echo "path=$($path.FullName)" >> $env:GITHUB_OUTPUT
+
+      - name: Package extensions into zips
+        run: |
+          Compress-Archive -Path "./extension-v2/dist_chrome/*" -DestinationPath "./release/chrome-extension.zip" -Force
+          Compress-Archive -Path "./extension-v2/dist_firefox/*" -DestinationPath "./release/firefox-extension.zip" -Force
+
+      - name: Create release folder and copy installers
+        run: |
+          New-Item -ItemType Directory -Path "./release/installers" -Force | Out-Null
+          Copy-Item -Path "${{ steps.nsis_path.outputs.path }}" -Destination "./release/installers/" -Force
+          Copy-Item -Path "${{ steps.msi_path.outputs.path }}" -Destination "./release/installers/" -Force
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: velox-release-assets
+          path: |
+            release/installers/
+            release/chrome-extension.zip
+            release/firefox-extension.zip
+          retention-days: 30
+
+  release:
+    name: Create GitHub Release
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: velox-release-assets
+          path: ./release-assets
+
+      - name: Create GitHub Release
+        id: create_release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.build.outputs.release_tag }}
+          name: Velox Downloader ${{ needs.build.outputs.release_tag }}
+          body: |
+            ## Velox Downloader ${{ needs.build.outputs.release_tag }}
+
+            ### Installers
+            - **NSIS (exe):** `VeloxDownloader_*_setup.exe`
+            - **MSI:** `VeloxDownloader_*_en-US.msi`
+
+            ### Browser Extensions
+            - **Chrome:** `chrome-extension.zip` - Load unpacked in Chrome
+            - **Firefox:** `firefox-extension.zip` - Load as temporary add-on
+
+            ### Native Messaging
+            - Run the installed app once to auto-register the native messaging host
+            - Then load the extension in your browser
+
+          draft: false
+          prerelease: false
+          files: |
+            release-assets/installers/*.exe
+            release-assets/installers/*.msi
+            release-assets/chrome-extension.zip
+            release-assets/firefox-extension.zip

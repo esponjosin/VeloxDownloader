@@ -1,0 +1,546 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 3 3 4;
+    --foreground: 244 245 246;
+    --card: 8 9 12;
+    --card-foreground: 244 245 246;
+    --primary: 0 229 255;
+    --primary-light: 51 236 255;
+    --primary-foreground: 0 0 0;
+    --secondary: 13 14 18;
+    --secondary-foreground: 226 232 240;
+    --muted: 18 20 28;
+    --muted-foreground: 138 148 166;
+    --accent: 124 58 237;
+    --accent-foreground: 255 255 255;
+    --destructive: 255 51 75;
+    --destructive-foreground: 255 255 255;
+    --border: 255 255 255 0.05;
+    --input: 255 255 255 0.03;
+    --ring: 0 229 255;
+    --radius: 12px;
+    --gradient-panel: linear-gradient(180deg, #0A0B10 0%, #08090C 100%);
+  }
+
+  /* Core Glow utilities - reduced */
+  .glow-primary {
+    box-shadow: 0 0 12px rgba(0, 229, 255, 0.08), 0 8px 32px rgba(0, 0, 0, 0.4);
+  }
+  .glow-cyan {
+    box-shadow: 0 0 8px rgba(0, 229, 255, 0.1);
+  }
+  .glow-accent {
+    box-shadow: 0 0 10px rgba(124, 58, 237, 0.08);
+  }
+  .ring-glow {
+    box-shadow: 0 0 0 1px rgba(0, 229, 255, 0.2);
+  }
+
+  /* Download card strip */
+  .download-card-strip {
+    background: rgba(8, 9, 12, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.04);
+    transition: all 0.2s ease;
+  }
+
+  .download-card-strip:hover {
+    background: rgba(12, 14, 19, 0.9);
+    border-color: rgba(0, 229, 255, 0.15);
+  }
+
+  /* Progress bar active */
+  .progress-active {
+    background: #00E5FF;
+  }
+
+  /* Icon color tokens */
+  .text-icon-cyan { color: #00E5FF; }
+  .bg-icon-cyan\/5 { background-color: rgba(0, 229, 255, 0.05); }
+  .bg-icon-cyan\/10 { background-color: rgba(0, 229, 255, 0.1); }
+  .bg-icon-cyan\/15 { background-color: rgba(0, 229, 255, 0.15); }
+  .bg-icon-cyan\/20 { background-color: rgba(0, 229, 255, 0.2); }
+  .bg-icon-cyan\/30 { background-color: rgba(0, 229, 255, 0.3); }
+  .border-icon-cyan\/20 { border-color: rgba(0, 229, 255, 0.2); }
+  .border-icon-cyan\/30 { border-color: rgba(0, 229, 255, 0.3); }
+  .shadow-icon-cyan\/20 { box-shadow: 0 0 15px rgba(0, 229, 255, 0.2); }
+
+  .text-icon-purple { color: #7C3AED; }
+  .bg-icon-purple\/5 { background-color: rgba(124, 58, 237, 0.05); }
+  .bg-icon-purple\/10 { background-color: rgba(124, 58, 237, 0.1); }
+  .bg-icon-purple\/15 { background-color: rgba(124, 58, 237, 0.15); }
+  .bg-icon-purple\/20 { background-color: rgba(124, 58, 237, 0.2); }
+  .bg-icon-purple\/30 { background-color: rgba(124, 58, 237, 0.3); }
+  .border-icon-purple\/20 { border-color: rgba(124, 58, 237, 0.2); }
+  .border-icon-purple\/30 { border-color: rgba(124, 58, 237, 0.3); }
+  .shadow-icon-purple\/20 { box-shadow: 0 0 15px rgba(124, 58, 237, 0.2); }
+
+  .text-icon-green { color: #00FF88; }
+  .bg-icon-green\/5 { background-color: rgba(0, 255, 136, 0.05); }
+  .bg-icon-green\/10 { background-color: rgba(0, 255, 136, 0.1); }
+  .bg-icon-green\/15 { background-color: rgba(0, 255, 136, 0.15); }
+  .bg-icon-green\/20 { background-color: rgba(0, 255, 136, 0.2); }
+  .bg-icon-green\/30 { background-color: rgba(0, 255, 136, 0.3); }
+  .border-icon-green\/20 { border-color: rgba(0, 255, 136, 0.2); }
+  .border-icon-green\/30 { border-color: rgba(0, 255, 136, 0.3); }
+  .shadow-icon-green\/20 { box-shadow: 0 0 15px rgba(0, 255, 136, 0.2); }
+
+  .text-primary-vivid { color: #00E5FF; }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+}
+
+.font-mono-premium {
+  font-family: 'JetBrains Mono', 'Courier New', Courier, monospace;
+}
+
+/* ============================================================
+   Modern Dark Scrollbar - Premium Feel
+   ============================================================ */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: linear-gradient(180deg, #16181C 0%, #1a1d21 100%);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #3a3f4a 0%, #25282E 100%);
+  border-radius: 4px;
+  border: 1px solid rgba(41, 98, 255, 0.1);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #2962FF 0%, #1e51dd 100%);
+  box-shadow: 0 0 10px rgba(41, 98, 255, 0.3);
+}
+
+/* Thin scrollbar for smaller containers */
+.scrollbar-thin::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: #333;
+  border-radius: 2px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background: #2962FF;
+}
+
+/* Glassmorphism removed per quieter directive */
+
+/* Glow effects - reduced */
+.glow-cyan-sm {
+  box-shadow: 0 0 4px rgba(0, 229, 255, 0.2);
+}
+
+/* Gradient backgrounds - reduced */
+.gradient-primary {
+  background: linear-gradient(135deg, #2962FF 0%, #00E5FF 100%);
+}
+
+.gradient-card {
+  background: linear-gradient(180deg, #1E2026 0%, #16181C 100%);
+}
+
+/* ============================================================
+    Custom Animations - GPU Accelerated
+    ============================================================ */
+@keyframes pulse-glow {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(0, 229, 255, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(0, 229, 255, 0);
+  }
+}
+
+@keyframes slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  10%, 30%, 50%, 70%, 90% { transform: translateX(-4px); }
+  20%, 40%, 60%, 80% { transform: translateX(4px); }
+}
+
+/* Animation Classes with hardware acceleration */
+.animate-slide-up {
+  animation: slide-up 0.3s ease-out;
+  transform: translateZ(0);
+}
+
+.animate-slide-down {
+  animation: slide-down 0.3s ease-out;
+  transform: translateZ(0);
+}
+
+.animate-fade-in {
+  animation: fade-in 0.2s ease-out;
+}
+
+.animate-scale-in {
+  animation: scale-in 0.2s ease-out;
+}
+
+.animate-shake {
+  animation: shake 0.5s ease-in-out;
+}
+
+/* Progress Bar - simplified */
+
+/* ============================================================
+   Input Focus Effects
+   ============================================================ */
+input:focus, select:focus, textarea:focus {
+  box-shadow: 0 0 0 2px rgba(41, 98, 255, 0.2);
+  border-color: #2962FF;
+}
+
+/* Custom focus ring with glow */
+.focus-ring-glow:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(41, 98, 255, 0.3), 0 0 20px rgba(41, 98, 255, 0.2);
+}
+
+/* ============================================================
+   Button Effects
+   ============================================================ */
+button:active {
+  transform: scale(0.98);
+}
+
+/* Ripple effect container */
+.ripple-container {
+  position: relative;
+  overflow: hidden;
+}
+
+.ripple-container::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, rgba(255,255,255,0.3) 0%, transparent 70%);
+  transform: scale(0);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ripple-container:active::after {
+  animation: ripple 0.6s linear;
+}
+
+/* ============================================================
+   Table Row Styles
+   ============================================================ */
+.table-row-hover {
+  @apply transition-colors duration-150;
+}
+
+.table-row-hover:hover {
+  background: rgba(37, 40, 46, 0.5);
+}
+
+.table-stripe tr:nth-child(even) {
+  background: rgba(37, 40, 46, 0.3);
+}
+
+.table-stripe tr:nth-child(even):hover {
+  background: rgba(37, 40, 46, 0.6);
+}
+
+/* ============================================================
+   Text Styles
+   ============================================================ */
+
+/* ============================================================
+   Utility Classes
+   ============================================================ */
+.overflow-fix {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.text-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drag-region {
+  -webkit-app-region: drag;
+}
+
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+.no-select {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Smooth transitions for interactive elements */
+button, a, input, select {
+  @apply transition-all duration-200;
+}
+
+/* Focus ring styles */
+*:focus-visible {
+  outline: 2px solid #2962FF;
+  outline-offset: 2px;
+}
+
+/* ============================================================
+   Border Effects
+   ============================================================ */
+.border-gradient {
+  border: 1px solid transparent;
+  background: linear-gradient(#1E2026, #1E2026) padding-box,
+              linear-gradient(135deg, #2962FF, #00E5FF) border-box;
+}
+
+.border-glow {
+  border: 1px solid rgba(0, 229, 255, 0.3);
+  box-shadow: 0 0 15px rgba(0, 229, 255, 0.1), inset 0 0 15px rgba(0, 229, 255, 0.05);
+}
+
+/* ============================================================
+   Skeleton Loading
+   ============================================================ */
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(37, 40, 46, 0.4) 25%,
+    rgba(37, 40, 46, 0.6) 50%,
+    rgba(37, 40, 46, 0.4) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+.skeleton-text {
+  height: 1em;
+  border-radius: 4px;
+}
+
+.skeleton-circle {
+  border-radius: 50%;
+}
+
+/* ============================================================
+   Status Indicator Animations
+   ============================================================ */
+.status-dot-active {
+  animation: pulse-glow 2s ease-in-out infinite;
+}
+
+/* ============================================================
+   Micro-interactions
+   ============================================================ */
+.hover-lift {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.hover-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.hover-scale {
+  transition: transform 0.2s ease;
+}
+
+.hover-scale:hover {
+  transform: scale(1.05);
+}
+
+.hover-brightness {
+  transition: filter 0.2s ease;
+}
+
+.hover-brightness:hover {
+  filter: brightness(1.1);
+}
+
+/* Icon hover animations */
+.icon-spin-hover:hover {
+  animation: spin-slow 1s linear infinite;
+}
+
+/* ============================================================
+   Dialog/Modal Animations
+   ============================================================ */
+.dialog-enter {
+  animation: dialog-scale-in 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.dialog-exit {
+  animation: dialog-scale-in 0.15s ease-in reverse;
+}
+
+@keyframes dialog-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* ============================================================
+   Tooltip Styles
+   ============================================================ */
+.tooltip {
+  @apply absolute z-50 px-2 py-1 text-xs rounded bg-card border border-border text-foreground;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  animation: fade-in 0.15s ease-out;
+}
+
+/* ============================================================
+   Selection highlight
+   ============================================================ */
+::selection {
+  background: rgba(41, 98, 255, 0.3);
+  color: #E8EAED;
+}
+
+/* ============================================================
+    Backdrop blur support (fallback)
+    ============================================================ */
+@supports not (backdrop-filter: blur(10px)) {
+  .backdrop-blur-card {
+    background: rgba(30, 32, 38, 0.95);
+  }
+}
+
+/* ============================================================
+    UI Flicker Prevention & Performance Fixes
+    ============================================================ */
+
+/* Prevent layout thrashing with content-visibility */
+.content-visible {
+  content-visibility: auto;
+}
+
+/* GPU acceleration for animated elements */
+.gpu-accelerated {
+  transform: translateZ(0);
+  will-change: transform;
+}
+
+/* Stable dimensions for interactive containers */
+.stable-container {
+  contain: layout style;
+}
+
+/* Table row stability */
+.table-row-stable {
+  contain: layout style;
+  transform: translateZ(0);
+}
+
+/* Button stability */
+.button-stable {
+  contain: layout style;
+  transform: translateZ(0);
+}
+
+/* Sidebar filter button stability */
+.filter-button-stable {
+  contain: layout style;
+  transform: translateZ(0);
+}
+
+/* Progress bar stability */
+.progress-stable {
+  contain: layout style paint;
+  transform: translateZ(0);
+}
+
+/* Menu dropdown stability */
+.menu-stable {
+  contain: layout paint;
+  transform: translateZ(0);
+}
+
+/* Smooth color-only transitions (avoid layout changes) */
+.smooth-color-transition {
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+/* Ensure minimum heights to prevent layout shifts */
+.min-height-row {
+  min-height: 52px;
+}
+
+.min-width-cell {
+  min-width: 0;
+}

@@ -1,0 +1,14 @@
+{
+  "name": "com.velox.downloader",
+  "description": "VeloxDownloader Native Messaging Host",
+  "path": "C:\\Users\\cellg\\Documents\\Velox V2\\app\\src-tauri\\target\\debug\\velox-downloader.exe",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://denchmdangcaaghjoffnpincbhbfgjmk/",
+    "chrome-extension://cbfpdonghfmphhkgekffddlkglkkgjen/"
+  ],
+  "allowed_extensions": [
+    "veloxdownloader@esponjosin",
+    "velox@downloader"
+  ]
+}

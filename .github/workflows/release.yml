@@ -46,13 +46,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: 'pnpm'
-          cache-dependency-path: '**/pnpm-lock.yaml'
-
-      - name: Install pnpm
-        run: |
-          corepack enable
-          corepack prepare pnpm@9 --activate
+          cache: 'npm'
+          cache-dependency-path: '**/package-lock.json'
 
       - name: Build frontend (Tauri app)
         working-directory: ./app

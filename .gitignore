@@ -72,3 +72,11 @@ app/test.bat
 app/bash.exe.stackdump
 app/src-tauri/bash.exe.stackdump
 app/src-tauri/2
+
+# === Internal docs / not for release ===
+CLAUDE.md
+DESIGN.md
+PRODUCT.md
+RELEASE.md
+dev-setup.bat
+skills-lock.json

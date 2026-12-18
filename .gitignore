@@ -56,3 +56,19 @@ extension-v2/dist_firefox/
 app/node_modules/
 app/dist/
 app/src-tauri/target/
+
+# === IA / Agent artifacts (do not commit) ===
+.agents/
+.antigravitycli/
+.impeccable/
+app/src-tauri/.impeccable/
+docs/superpowers/
+docs/specs/
+
+# === Dev artifacts / stackdumps ===
+*.stackdump
+app/msg.exe
+app/test.bat
+app/bash.exe.stackdump
+app/src-tauri/bash.exe.stackdump
+app/src-tauri/2

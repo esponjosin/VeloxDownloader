@@ -84,14 +84,17 @@ jobs:
           $path = Get-ChildItem -Path "./app/src-tauri/target/release/bundle/msi/*.msi" | Select-Object -First 1
           echo "path=$($path.FullName)" >> $env:GITHUB_OUTPUT
 
+      - name: Create release folders
+        run: |
+          New-Item -ItemType Directory -Path "./release/installers" -Force | Out-Null
+
       - name: Package extensions into zips
         run: |
           Compress-Archive -Path "./extension-v2/dist_chrome/*" -DestinationPath "./release/chrome-extension.zip" -Force
           Compress-Archive -Path "./extension-v2/dist_firefox/*" -DestinationPath "./release/firefox-extension.zip" -Force
 
-      - name: Create release folder and copy installers
+      - name: Copy installers to release folder
         run: |
-          New-Item -ItemType Directory -Path "./release/installers" -Force | Out-Null
           Copy-Item -Path "${{ steps.nsis_path.outputs.path }}" -Destination "./release/installers/" -Force
           Copy-Item -Path "${{ steps.msi_path.outputs.path }}" -Destination "./release/installers/" -Force
 

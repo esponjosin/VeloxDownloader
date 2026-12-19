@@ -82,10 +82,12 @@ jobs:
           npm --prefix app ci
 
       - name: Build installer
-        run: npx --prefix installer tauri build --no-bundle
+        working-directory: installer
+        run: npx tauri build --no-bundle
 
       - name: Build app
-        run: npx --prefix app tauri build --no-bundle
+        working-directory: app
+        run: npx tauri build --no-bundle
 
       - name: Package
         run: node scripts/package.mjs "${{ matrix.asset }}" "$RELEASE_TAG"

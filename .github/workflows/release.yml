@@ -25,9 +25,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Disable Windows Defender
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Set-MpPreference -DisableRealtimeMonitoring $true
+
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+
+      - name: Use lld linker on Windows
+        if: runner.os == 'Windows'
+        run: |
+          mkdir -p ~/.cargo
+          cat << 'EOF' >> ~/.cargo/config.toml
+          [target.x86_64-pc-windows-msvc]
+          linker = "rust-lld.exe"
+          EOF
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            installer/src-tauri
+            app/src-tauri
 
       - uses: actions/setup-node@v4
         with:
@@ -48,17 +68,16 @@ jobs:
       - name: Verify tag matches version
         run: node scripts/check-version.mjs "$GITHUB_REF_NAME"
 
-      - name: Build installer
+      - name: Install Node dependencies
         run: |
-          cd installer
-          npm ci
-          npx tauri build --no-bundle
+          npm --prefix installer ci
+          npm --prefix app ci
+
+      - name: Build installer
+        run: npx --prefix installer tauri build --no-bundle
 
       - name: Build app
-        run: |
-          cd app
-          npm ci
-          npx tauri build --no-bundle
+        run: npx --prefix app tauri build --no-bundle
 
       - name: Package
         run: node scripts/package.mjs "${{ matrix.asset }}" "$GITHUB_REF_NAME"
@@ -82,6 +101,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: extension-v2/package-lock.json
 
       - uses: actions/download-artifact@v4
         with:
@@ -90,11 +111,9 @@ jobs:
 
       - name: Build extensions
         run: |
-          cd extension-v2
-          npm ci
-          npm run build
-          npm run build:firefox
-          cd ..
+          npm --prefix extension-v2 ci
+          npm --prefix extension-v2 run build
+          npm --prefix extension-v2 run build:firefox
           (cd extension-v2/dist_chrome && zip -qr ../../dist/chrome-extension.zip .)
           (cd extension-v2/dist_firefox && zip -qr ../../dist/firefox-extension.zip .)
 
@@ -132,7 +151,7 @@ jobs:
           v0.1.0 used the old NSIS installer and updater. Download and run the new Setup **once** to migrate; from v0.2.0 onward Velox Downloader updates itself from inside the app.
 
           ### Notes
-          - On Windows, SmartScreen may warn about an unknown publisher. Choose **More info → Run anyway**.
+          - On Windows, SmartScreen may warn about an unknown publisher. Choose **More info â†’ Run anyway**.
           - On Linux, browsers installed as Snap or Flatpak may not be able to launch the native messaging host.
           EOF
           gh release create "$GITHUB_REF_NAME" \

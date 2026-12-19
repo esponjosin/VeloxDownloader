@@ -42,7 +42,10 @@ fn desktop_shortcut_path() -> Option<PathBuf> {
         .ok()
         .and_then(|out| {
             let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if path.is_empty() || path == dirs::home_dir().unwrap_or_default().to_string_lossy() {
+            let home = dirs::home_dir()
+                .map(|h| h.to_string_lossy().to_string())
+                .unwrap_or_default();
+            if path.is_empty() || path == home {
                 None
             } else {
                 Some(PathBuf::from(path))

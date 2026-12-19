@@ -48,9 +48,7 @@ const installerBinary = path.join(
   'release',
   `velox-installer${exe}`,
 )
-const iconPath = existsSync(path.join(root, 'icon.png'))
-  ? path.join(root, 'icon.png')
-  : path.join(root, 'app', 'src-tauri', 'icons', '128x128.png')
+const iconPath = path.join(root, 'app', 'src-tauri', 'icons', '128x128@2x.png')
 
 for (const [label, file] of [
   ['app binary', appBinary],

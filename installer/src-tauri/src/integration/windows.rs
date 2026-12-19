@@ -134,9 +134,11 @@ fn create_shortcut(lnk_path: &Path, app_exe: &Path) -> Result<()> {
     if let Some(parent) = lnk_path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let mut link = mslnk::ShellLink::new(app_exe)
+    let link = mslnk::ShellLink::new(app_exe)
         .with_context(|| format!("Cannot create shortcut target {}", app_exe.display()))?;
-    link.set_icon_location(Some(format!("{},0", app_exe.display())));
+    // Let Windows use the icon embedded in the target executable.
+    // mslnk stores the icon location verbatim and appending ",0" produced an
+    // invalid "path,0,0" value, which made Explorer show a blank white icon.
     link.create_lnk(lnk_path)
         .with_context(|| format!("Cannot write shortcut {}", lnk_path.display()))?;
     Ok(())

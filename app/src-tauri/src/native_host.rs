@@ -5,12 +5,13 @@ use std::path::{Path, PathBuf};
 pub const NATIVE_HOST_NAME: &str = "com.velox.downloader";
 const V1_EXTENSION_ID: &str = "denchmdangcaaghjoffnpincbhbfgjmk";
 const V2_EXTENSION_ID: &str = "cbfpdonghfmphhkgeffddlkglkkgjen";
-const FIREFOX_EXTENSIONS: [&str; 2] = ["veloxdownloader@esponjosin", "velox@downloader"];
+const FIREFOX_EXTENSIONS: [&str; 1] = ["velox@downloader.esponjosin"];
 
 fn chrome_origins() -> Vec<String> {
     vec![
         format!("chrome-extension://{V1_EXTENSION_ID}/"),
         format!("chrome-extension://{V2_EXTENSION_ID}/"),
+        format!("chrome-extension://kbdkkflcgmgmcchhdcbkpphhmdobnpim/"),
     ]
 }
 

@@ -2,12 +2,15 @@ use anyhow::Result;
 use serde_json::{json, Value};
 use std::path::Path;
 
-use crate::consts::{NATIVE_HOST_FIREFOX_IDS, NATIVE_HOST_NAME, V1_EXTENSION_ID, V2_EXTENSION_ID};
+use crate::consts::{
+    NATIVE_HOST_FIREFOX_IDS, NATIVE_HOST_NAME, V1_EXTENSION_ID, V2_EXTENSION_ID, V3_EXTENSION_ID,
+};
 
 fn chrome_origins() -> Vec<String> {
     vec![
         format!("chrome-extension://{V1_EXTENSION_ID}/"),
         format!("chrome-extension://{V2_EXTENSION_ID}/"),
+        format!("chrome-extension://{V3_EXTENSION_ID}/"),
     ]
 }
 
@@ -160,12 +163,12 @@ mod tests {
         let exe = Path::new("/opt/velox-downloader");
         let chrome = chrome_manifest(exe);
         assert_eq!(chrome["name"], NATIVE_HOST_NAME);
-        assert!(chrome["allowed_origins"].as_array().unwrap().len() == 2);
+        assert!(chrome["allowed_origins"].as_array().unwrap().len() == 3);
         assert!(chrome.get("allowed_extensions").is_none());
 
         let firefox = firefox_manifest(exe);
         assert_eq!(firefox["name"], NATIVE_HOST_NAME);
-        assert_eq!(firefox["allowed_extensions"].as_array().unwrap().len(), 2);
+        assert_eq!(firefox["allowed_extensions"].as_array().unwrap().len(), 1);
         assert!(firefox.get("allowed_origins").is_none());
 
         let merged = merged_manifest(exe);

@@ -2,6 +2,11 @@ name: Release
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build (e.g. v0.2.0)'
+        required: true
+        type: string
   push:
     tags:
       - 'v*'
@@ -13,6 +18,8 @@ env:
 jobs:
   build:
     name: Build (${{ matrix.asset }})
+    env:
+      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
     strategy:
       fail-fast: false
       matrix:
@@ -67,7 +74,7 @@ jobs:
             libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
 
       - name: Verify tag matches version
-        run: node scripts/check-version.mjs "$GITHUB_REF_NAME"
+        run: node scripts/check-version.mjs "$RELEASE_TAG"
 
       - name: Install Node dependencies
         run: |
@@ -81,7 +88,7 @@ jobs:
         run: npx --prefix app tauri build --no-bundle
 
       - name: Package
-        run: node scripts/package.mjs "${{ matrix.asset }}" "$GITHUB_REF_NAME"
+        run: node scripts/package.mjs "${{ matrix.asset }}" "$RELEASE_TAG"
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -94,6 +101,8 @@ jobs:
     name: Create GitHub Release
     needs: build
     runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
     permissions:
       contents: write
     steps:
@@ -123,11 +132,11 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           RELEASE_NOTES: |
-            Velox Downloader ${{ github.ref_name }}.
+            Velox Downloader ${{ env.RELEASE_TAG }}.
 
             If you are updating from v0.1.0 (old NSIS installer), download and run the new Setup once to migrate. After that, updates are applied automatically from inside the app.
         run: |
-          node scripts/make-manifest.mjs "$GITHUB_REF_NAME"
+          node scripts/make-manifest.mjs "$RELEASE_TAG"
           npx --yes @tauri-apps/cli@2.11.2 signer sign dist/manifest.json
           test -f dist/manifest.json.sig
 
@@ -136,11 +145,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           PRERELEASE=""
-          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+          if [[ "$RELEASE_TAG" == *-* ]]; then
             PRERELEASE="--prerelease"
           fi
           cat > release-notes.md <<EOF
-          ## Velox Downloader $GITHUB_REF_NAME
+          ## Velox Downloader $RELEASE_TAG
 
           ### Downloads
           - **Windows Setup:** \`velox-downloader-setup-windows-x64.exe\`
@@ -152,16 +161,23 @@ jobs:
           v0.1.0 used the old NSIS installer and updater. Download and run the new Setup **once** to migrate; from v0.2.0 onward Velox Downloader updates itself from inside the app.
 
           ### Notes
-          - On Windows, SmartScreen may warn about an unknown publisher. Choose **More info â†’ Run anyway**.
+          - On Windows, SmartScreen may warn about an unknown publisher. Choose **More info → Run anyway**.
           - On Linux, browsers installed as Snap or Flatpak may not be able to launch the native messaging host.
           EOF
-          gh release create "$GITHUB_REF_NAME" \
-            dist/velox-downloader-*.tar.zst \
-            dist/manifest.json \
-            dist/manifest.json.sig \
-            dist/velox-downloader-setup-* \
-            dist/chrome-extension.zip \
-            dist/firefox-extension.zip \
-            --title "Velox Downloader $GITHUB_REF_NAME" \
-            --notes-file release-notes.md \
-            $PRERELEASE
+          ASSETS=(
+            dist/velox-downloader-*.tar.zst
+            dist/manifest.json
+            dist/manifest.json.sig
+            dist/velox-downloader-setup-*
+            dist/chrome-extension.zip
+            dist/firefox-extension.zip
+          )
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
+            gh release edit "$RELEASE_TAG" --title "Velox Downloader $RELEASE_TAG" --notes-file release-notes.md $PRERELEASE
+          else
+            gh release create "$RELEASE_TAG" "${ASSETS[@]}" \
+              --title "Velox Downloader $RELEASE_TAG" \
+              --notes-file release-notes.md \
+              $PRERELEASE
+          fi

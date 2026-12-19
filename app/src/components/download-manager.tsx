@@ -17,9 +17,11 @@ import { inferFileType } from '../lib/formatters'
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
 import { LinkExpiredModal } from './link-expired-modal'
 import { useToast } from './toast'
+import { useTranslation } from 'react-i18next'
 
 export function DownloadManager() {
   const { toast } = useToast()
+  const { t } = useTranslation()
   const [files, setFiles] = useState<FileItem[]>([])
   const [activeFilter, setActiveFilter] = useState<TFilterType>("all")
   const [selectedFiles, setSelectedFiles] = useState<string[]>([])
@@ -29,6 +31,7 @@ export function DownloadManager() {
   const [showUrlDialog, setShowUrlDialog] = useState(false)
   const [showOptionsDialog, setShowOptionsDialog] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
+  const [showSettings, setShowSettings] = useState(false)
   const [downloadUrl, setDownloadUrl] = useState("")
   const [downloadPath, setDownloadPath] = useState("")
   const [downloadFilename, setDownloadFilename] = useState("")
@@ -40,9 +43,87 @@ export function DownloadManager() {
   const expiredTaskRef = useRef<{ id: string; filename: string; referrer: string; errorMsg: string } | null>(null)
   const recoveryModeRef = useRef<string | null>(null) // taskId in recovery mode
   const mainRef = useRef<HTMLDivElement>(null)
+  const pendingQueueRef = useRef<any[]>([])
+  const dialogOpenRef = useRef(false)
 
   // Keep ref in sync
   useEffect(() => { expiredTaskRef.current = expiredTask }, [expiredTask])
+  useEffect(() => { dialogOpenRef.current = showOptionsDialog }, [showOptionsDialog])
+
+  const handlePendingDownload = useCallback((d: any) => {
+    if (!d?.url) return
+
+    // If we're in recovery mode, auto-apply the new URL to the stalled task
+    if (recoveryModeRef.current) {
+      const recoveringId = recoveryModeRef.current
+      const newUrl = d.url
+      const task = expiredTaskRef.current
+      if (newUrl && task?.id === recoveringId) {
+        // Auto-apply: update task URL and resume immediately
+        invoke('update_task_url', { id: recoveringId, newUrl }).then(() => {
+          return invoke('engine_resume_download', { id: recoveringId })
+        }).catch(console.error)
+        setExpiredTask(null)
+        recoveryModeRef.current = null
+      }
+      return
+    }
+
+    setDownloadUrl(d.url)
+    setDownloadFilename(d.filename || d.url.split('/').pop()?.split('?')[0] || 'download')
+    setDownloadSize(d.size || 0)
+    setPendingDownload({ url: d.url, filename: d.filename || '', size: d.size || 0, referrer: d.referrer || '', cookies: d.cookies || '' })
+    dialogOpenRef.current = true
+    setShowOptionsDialog(true)
+  }, [])
+
+  const showNextPending = useCallback(() => {
+    if (dialogOpenRef.current) return
+    const next = pendingQueueRef.current.shift()
+    if (next) handlePendingDownload(next)
+  }, [handlePendingDownload])
+
+  const drainPendingDownloads = useCallback(async () => {
+    try {
+      const items = await invoke<any[]>('take_pending_downloads')
+      if (Array.isArray(items) && items.length > 0) {
+        pendingQueueRef.current.push(...items)
+        showNextPending()
+      }
+    } catch (e) {
+      console.error('Failed to drain pending downloads:', e)
+    }
+  }, [showNextPending])
+
+  // When the options dialog closes, show the next queued pending download (if any)
+  useEffect(() => {
+    if (!showOptionsDialog) showNextPending()
+  }, [showOptionsDialog, showNextPending])
+
+  // Updater status notifications
+  useEffect(() => {
+    let active = true
+    let unlisten: (() => void) | undefined
+    listen<any>('update-status', (event) => {
+      if (!active) return
+      const status = event.payload
+      if (!status) return
+      if (status.state === 'ready') {
+        toast('info', t('updates.readyToast', { version: status.version }))
+      } else if (status.state === 'upToDate' && status.manual) {
+        toast('success', t('toolbar.alreadyLatest'))
+      } else if (status.state === 'error' && status.manual) {
+        toast('error', `${t('toolbar.updateError')}: ${status.message}`)
+      }
+    }).then((fn) => {
+      if (active) unlisten = fn
+      else fn()
+    })
+    return () => {
+      active = false
+      if (unlisten) unlisten()
+    }
+  }, [toast, t])
 
   const [globalSpeed, setGlobalSpeed] = useState(0)
   const [maxConcurrent, setMaxConcurrent] = useState(3)
@@ -73,7 +154,7 @@ export function DownloadManager() {
       }
     }).catch((err) => {
       console.error('Failed to load config:', err)
-      setError('Failed to load configuration')
+      setError(t('app.loadConfigError'))
     }).finally(() => {
       configDone = true
       tryFinishLoad()
@@ -114,7 +195,7 @@ export function DownloadManager() {
       }
     }).catch((err) => {
       console.error('Failed to load downloads:', err)
-      setError('Failed to load downloads')
+      setError(t('app.loadDownloadsError'))
     }).finally(() => {
       downloadsDone = true
       tryFinishLoad()
@@ -217,38 +298,26 @@ export function DownloadManager() {
       // We don't update globalSpeed here anymore, as it represents the *limit*, not the sum.
     })
 
-    // Listen for extension-initiated downloads pending user confirmation
-    const unlistenPending = listen('pending-download', (event: any) => {
-      const d = event.payload
-      if (!d?.url) return
+    // Listen for extension-initiated downloads pending user confirmation.
+    // Rust queues them so cold-start messages are not lost before the webview mounts.
+    const unlistenPending = listen('pending-download', () => {
+      drainPendingDownloads()
+    })
+    // Drain anything that arrived while the frontend was still loading (after the listener is attached)
+    unlistenPending.then(() => {
+      drainPendingDownloads()
+    }).catch(() => { })
 
-      // If we're in recovery mode, auto-apply the new URL to the stalled task
-      if (recoveryModeRef.current) {
-        const recoveringId = recoveryModeRef.current
-        const newUrl = d.url
-        const task = expiredTaskRef.current
-        if (newUrl && task?.id === recoveringId) {
-          // Auto-apply: update task URL and resume immediately
-          invoke('update_task_url', { id: recoveringId, newUrl }).then(() => {
-            return invoke('engine_resume_download', { id: recoveringId })
-          }).catch(console.error)
-          setExpiredTask(null)
-          recoveryModeRef.current = null
-        }
-        return
-      }
-
-      setDownloadUrl(d.url)
-      setDownloadFilename(d.filename || d.url.split('/').pop()?.split('?')[0] || 'download')
-      setDownloadSize(d.size || 0)
-      setPendingDownload({ url: d.url, filename: d.filename || '', size: d.size || 0, referrer: d.referrer || '', cookies: d.cookies || '' })
-      setShowOptionsDialog(true)
+    // Listen for tray "open settings" event
+    const unlistenTraySettings = listen('tray-open-settings', () => {
+      setShowSettings(true)
     })
 
     return () => {
       unlistenNew.then(u => u()).catch(() => { })
       unlistenProgress.then(u => u()).catch(() => { })
       unlistenPending.then(u => u()).catch(() => { })
+      unlistenTraySettings.then(u => u()).catch(() => { })
     }
   }, [])
 
@@ -319,11 +388,11 @@ export function DownloadManager() {
       }
     }
     if (failCount > 0) {
-      toast('warning', `${successCount} started, ${failCount} failed`)
+      toast('warning', t('toast.batchFailed', { success: successCount, failed: failCount }))
     } else {
-      toast('success', `${successCount} downloads started`)
+      toast('success', t('toast.batchStarted', { count: successCount }))
     }
-  }, [downloadPath, toast])
+  }, [downloadPath, toast, t])
 
   const handleOptionsSubmit = useCallback(async (path: string, filename: string) => {
     try {
@@ -348,12 +417,12 @@ export function DownloadManager() {
         })
       }
       setShowOptionsDialog(false)
-      toast('success', 'Download started')
+      toast('success', t('toast.downloadStarted'))
     } catch (error) {
-      toast('error', 'Failed to start download')
+      toast('error', t('toast.downloadFailed'))
       console.error('Failed to add download:', error)
     }
-  }, [downloadUrl, downloadPath, downloadSize, pendingDownload, toast])
+  }, [downloadUrl, downloadPath, downloadSize, pendingDownload, toast, t])
 
   // Filter files based on active filter
   const filteredFiles = useMemo(() => {
@@ -451,16 +520,16 @@ export function DownloadManager() {
     for (const fileId of selectedFiles) {
       await invoke('engine_resume_download', { id: fileId }).catch(console.error)
     }
-    toast('info', `Resumed ${selectedFiles.length} download(s)`)
-  }, [selectedFiles, toast])
+    toast('info', t('toast.resumed', { count: selectedFiles.length }))
+  }, [selectedFiles, toast, t])
 
   const handleStop = useCallback(async () => {
     if (selectedFiles.length === 0) return
     for (const fileId of selectedFiles) {
       await invoke('engine_pause_download', { id: fileId }).catch(console.error)
     }
-    toast('warning', `Paused ${selectedFiles.length} download(s)`)
-  }, [selectedFiles, toast])
+    toast('warning', t('toast.paused', { count: selectedFiles.length }))
+  }, [selectedFiles, toast, t])
 
   const handleStopAll = useCallback(async () => {
     for (const file of files) {
@@ -480,8 +549,8 @@ export function DownloadManager() {
     }
     setSelectedFiles([])
     setShowDeleteModal(false)
-    toast('info', 'Removed from list')
-  }, [selectedFiles, toast])
+    toast('info', t('toast.removedFromList'))
+  }, [selectedFiles, toast, t])
 
   const handleDeleteAll = useCallback(() => {
     setFiles(prev => prev.filter(f => !selectedFiles.includes(f.id)))
@@ -490,8 +559,8 @@ export function DownloadManager() {
     }
     setSelectedFiles([])
     setShowDeleteModal(false)
-    toast('success', 'Deleted files permanently')
-  }, [selectedFiles, toast])
+    toast('success', t('toast.deletedPermanently'))
+  }, [selectedFiles, toast, t])
 
   const handleToggleSelect = useCallback((fileId: string) => {
     setSelectedFiles(prev =>
@@ -573,12 +642,12 @@ export function DownloadManager() {
           for (const m of missing) {
             invoke('remove_download', { id: m.id, deleteFile: false }).catch(() => {})
           }
-          toast('warning', `${missing.length} file(s) removed — no longer found on disk`)
+          toast('warning', t('toast.filesRemovedFromDisk', { count: missing.length }))
         }
       } catch { /* ignore background errors */ }
     }, 60000)
     return () => clearInterval(interval)
-  }, [files, toast])
+  }, [files, toast, t])
 
   const currentSpeed = useMemo(() => files.reduce((acc, f) => acc + (f.speed || 0), 0), [files])
 
@@ -586,12 +655,12 @@ export function DownloadManager() {
     return (
       <div className="flex flex-col items-center justify-center h-full bg-background">
         <div className="text-destructive text-lg mb-2">{error}</div>
-        <p className="text-muted-foreground text-sm mb-4">Check console for details or restart the app</p>
+        <p className="text-muted-foreground text-sm mb-4">{t('app.checkConsole')}</p>
         <button
           onClick={() => window.location.reload()}
           className="px-5 py-2.5 bg-primary text-primary-foreground rounded-full hover:scale-105 transition-all text-sm font-semibold"
         >
-          Retry
+          {t('app.retry')}
         </button>
       </div>
     )
@@ -601,7 +670,7 @@ export function DownloadManager() {
     return (
       <div className="flex flex-col items-center justify-center h-full bg-background">
         <div className="w-10 h-10 border-2 border-primary/30 border-t-primary rounded-full animate-spin mb-4" />
-        <p className="text-muted-foreground text-sm">Loading Velox...</p>
+        <p className="text-muted-foreground text-sm">{t('app.loading')}</p>
       </div>
     )
   }
@@ -630,6 +699,9 @@ export function DownloadManager() {
         onPauseQueue={handlePauseQueue}
         onDeleteQueue={handleDeleteQueue}
         files={files}
+        isSettingsOpen={showSettings}
+        onSettingsOpen={() => setShowSettings(true)}
+        onSettingsClose={() => setShowSettings(false)}
       />
       <div className="flex flex-1 overflow-hidden">
         <FilterSidebar

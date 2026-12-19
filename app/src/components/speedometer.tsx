@@ -8,7 +8,6 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
 } from "./ui/select"
 import clsx from "clsx"
 import { Zap } from "lucide-react"
@@ -25,39 +24,40 @@ interface SpeedWidgetProps {
   onSpeedChange?: (limitBytes: number) => void
 }
 
+const DEFAULT_PRESETS: Record<SpeedPresetName, number> = {
+  slow: 1,
+  medium: 2,
+  fast: 5,
+  unlimited: 0
+}
+
 export default function SpeedWidget({ entries, onSpeedChange }: SpeedWidgetProps) {
   const [speed, setSpeed] = useState(0)
-  const [selectedPreset, setSelectedPreset] = useState<SpeedPresetName>("medium")
-  const [presets, setPresets] = useState<Record<SpeedPresetName, number>>({
-    slow: 1,
-    medium: 2,
-    fast: 5,
-    unlimited: 0
-  })
+  const [selectedPreset, setSelectedPreset] = useState<SpeedPresetName>("unlimited")
+  const [presets, setPresets] = useState<Record<SpeedPresetName, number>>(DEFAULT_PRESETS)
   const [expanded, setExpanded] = useState(false)
   const leaveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { t } = useTranslation()
-
-  const speedLabels: Record<SpeedPresetName, string> = {
-    slow: t('speed.slow'),
-    medium: t('speed.medium'),
-    fast: t('speed.fast'),
-    unlimited: t('speed.unlimited')
-  }
 
   // Fetch config on mount
   useEffect(() => {
     const fetchConfig = async () => {
       try {
-        const result = await invoke<{ code: number; config?: { selectedPreset?: SpeedPresetName; speedPresets?: Record<SpeedPresetName, number> } }>('get_config')
+        const result = await invoke<{ code: number; config?: { selectedPreset?: string; speedPresets?: Record<string, number> } }>('get_config')
         if (result?.code === 1 && result.config) {
-          setSelectedPreset(result.config.selectedPreset || "medium")
-          setPresets(result.config.speedPresets || {
-            slow: 1,
-            medium: 2,
-            fast: 5,
-            unlimited: 0
-          })
+          const preset = result.config.selectedPreset ?? ""
+          const validPreset: SpeedPresetName = ["slow", "medium", "fast", "unlimited"].includes(preset)
+            ? preset as SpeedPresetName
+            : "unlimited"
+          setSelectedPreset(validPreset)
+          if (result.config.speedPresets) {
+            setPresets({
+              slow: result.config.speedPresets.slow ?? DEFAULT_PRESETS.slow,
+              medium: result.config.speedPresets.medium ?? DEFAULT_PRESETS.medium,
+              fast: result.config.speedPresets.fast ?? DEFAULT_PRESETS.fast,
+              unlimited: result.config.speedPresets.unlimited ?? DEFAULT_PRESETS.unlimited,
+            })
+          }
         }
       } catch (e) {
         console.warn('Failed to fetch config:', e)
@@ -72,11 +72,23 @@ export default function SpeedWidget({ entries, onSpeedChange }: SpeedWidgetProps
     setSpeed(totalSpeed)
   }, [entries])
 
-  const handlePresetChange = async (value: SpeedPresetName) => {
-    setSelectedPreset(value)
-    const limitBytes = value === "unlimited" ? 0 : presets[value] * 1024 * 1024
+  const presetLabel = (key: SpeedPresetName): string => {
+    switch (key) {
+      case "slow": return t('speed.slow')
+      case "medium": return t('speed.medium')
+      case "fast": return t('speed.fast')
+      case "unlimited": return t('speed.unlimited')
+    }
+  }
+
+  const handlePresetChange = async (value: string) => {
+    const validPreset: SpeedPresetName = ["slow", "medium", "fast", "unlimited"].includes(value)
+      ? value as SpeedPresetName
+      : "unlimited"
+    setSelectedPreset(validPreset)
+    const limitBytes = validPreset === "unlimited" ? 0 : presets[validPreset] * 1024 * 1024
     try {
-      await invoke('update_config', { key: 'selectedPreset', value })
+      await invoke('update_config', { key: 'selectedPreset', value: validPreset })
       if (onSpeedChange) onSpeedChange(limitBytes)
     } catch (e) {
       console.error('Failed to update preset:', e)
@@ -151,20 +163,25 @@ export default function SpeedWidget({ entries, onSpeedChange }: SpeedWidgetProps
           expanded ? "opacity-100 pointer-events-auto w-28 ml-2" : "opacity-0 pointer-events-none w-0 ml-0"
         )}
       >
-        <Select value={selectedPreset} onValueChange={handlePresetChange as (value: string) => void}>
+        <Select value={selectedPreset} onValueChange={handlePresetChange}>
           <SelectTrigger className="w-28 h-8 text-sm bg-background/50 border border-border/50 text-foreground">
-            <SelectValue />
+            <span className="text-xs font-mono text-foreground truncate">
+              {presetLabel(selectedPreset)}
+            </span>
           </SelectTrigger>
           <SelectContent className="bg-card border-border text-foreground">
-            {Object.entries(speedLabels).map(([key, label]) => (
-              <SelectItem
-                key={key}
-                value={key}
-                className="hover:bg-muted focus:bg-muted text-foreground"
-              >
-                {label} {key !== "unlimited" && `(${presets[key as SpeedPresetName]} MB/s)`}
-              </SelectItem>
-            ))}
+            {Object.entries(presets).map(([key, mbps]) => {
+              const presetKey = key as SpeedPresetName
+              return (
+                <SelectItem
+                  key={key}
+                  value={presetKey}
+                  className="hover:bg-muted focus:bg-muted text-foreground"
+                >
+                  {presetLabel(presetKey)} {presetKey !== "unlimited" && `(${mbps} MB/s)`}
+                </SelectItem>
+              )
+            })}
           </SelectContent>
         </Select>
       </div>

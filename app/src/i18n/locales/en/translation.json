@@ -1,5 +1,5 @@
 {
-  "app": { "title": "Velox Downloader" },
+  "app": { "title": "Velox Downloader", "loading": "Loading Velox...", "checkConsole": "Check console for details or restart the app", "retry": "Retry", "loadConfigError": "Failed to load configuration", "loadDownloadsError": "Failed to load downloads" },
   "toolbar": {
     "add": "Add",
     "resume": "Resume",
@@ -18,6 +18,8 @@
     "createQueue": "Create Queue",
     "queueName": "Queue name",
     "speedPresets": "Speed Presets",
+    "speedPresetsLabel": "Speed Presets (MB/s)",
+    "speedPresetsHint": "Configure the speed limits for each preset. These values apply when you select a preset from the speedometer.",
     "tabDownloads": "Downloads",
     "tabBlocked": "Blocked Sites",
     "tabProxy": "Proxy Server",
@@ -48,6 +50,11 @@
     "alreadyLatest": "You already have the latest version.",
     "downloadFromGithub": "Download from GitHub",
     "updateError": "Error checking for updates",
+    "updateReady": "Update ready — restart to apply",
+    "restartToUpdate": "Restart and update",
+    "downloadingUpdate": "Downloading update... {{percent}}%",
+    "applyUpdatesOnClose": "Apply updates on close",
+    "applyUpdatesOnCloseHint": "When an update is ready, it will be applied automatically the next time you quit Velox.",
     "saveSettings": "Save Settings",
     "cancelSettings": "Cancel",
     "nativeHostStatus": "Native Messaging Host",
@@ -55,6 +62,14 @@
     "autoRegister": "Auto-Register in Windows",
     "registering": "Registering...",
     "noQueuesYet": "No queues created yet. Select files and create one above.",
+    "activeQueues": "Active Queues",
+    "queueNamePlaceholder": "Queue name",
+    "slots": "{{count}} slots",
+    "selectFolder": "Select folder",
+    "proxyPlaceholder": "ip:port (e.g. 127.0.0.1:8080)",
+    "startQueue": "Start Queue",
+    "pauseQueue": "Pause Queue",
+    "deleteQueue": "Delete Queue",
     "moreFiles": "+ {{count}} more"
   },
   "fileTable": {
@@ -99,20 +114,38 @@
     "download": "Download",
     "back": "Back",
     "cancel": "Cancel",
-    "continue": "Continue"
+    "continue": "Continue",
+    "urlPlaceholder": "https://example.com/file.zip",
+    "urlsDetected": "{{count}} URLs detected",
+    "batchHint": "{{count}} downloads will start with the default folder",
+    "validUrl": "Valid URL",
+    "validating": "Validating...",
+    "downloadCount": "Download ({{count}})",
+    "configureNameLocation": "Configure the name and location",
+    "originalUrl": "Original URL",
+    "filenamePlaceholder": "file.zip",
+    "folderPlaceholder": "C:\\Users\\Documents\\Downloads",
+    "invalidFilenameChars": "Invalid characters: \\ / : * ? \" < > |",
+    "starting": "Starting..."
   },
   "downloadOptions": {
     "title": "Download options",
     "configureSave": "Configure where to save the file",
     "fileName": "File name",
     "destinationFolder": "Destination folder",
-    "selectFolder": "Select folder"
+    "selectFolder": "Select folder",
+    "originalUrl": "Original URL",
+    "filenamePlaceholder": "file.zip",
+    "folderPlaceholder": "C:\\Users\\Documents\\Downloads",
+    "invalidFilenameChars": "Invalid characters: \\ / : * ? \" < > |"
   },
   "deleteDialog": {
     "confirmDeletion": "Confirm deletion",
     "whatToDo": "What do you want to do with the files?",
     "removeFromListOnly": "Remove from list only",
-    "deleteFilesToo": "Delete files too"
+    "deleteFilesToo": "Delete files too",
+    "keepFileHint": "The file will be kept on disk",
+    "deleteFileHint": "The file will be permanently deleted"
   },
   "contextMenu": {
     "detail": "Detail",
@@ -129,6 +162,8 @@
     "remaining": "Remaining",
     "connections": "Connections",
     "chunks": "Chunks",
+    "speedLimit": "Speed limit",
+    "domain": "Domain",
     "url": "URL",
     "clickToCopy": "Click to copy",
     "copied": "Copied!",
@@ -137,7 +172,11 @@
     "type": "Type",
     "added": "Added",
     "retries": "Retries",
-    "loading": "Loading..."
+    "loading": "Loading...",
+    "done": "done"
+  },
+  "updates": {
+    "readyToast": "Update ready — restart to apply (v{{version}})"
   },
   "speed": {
     "slow": "Slow",
@@ -160,7 +199,10 @@
     "paused": "Paused {{count}} download(s)",
     "removedFromList": "Removed from list",
     "deletedPermanently": "Deleted files permanently",
-    "urlCopied": "URL copied to clipboard"
+    "urlCopied": "URL copied to clipboard",
+    "batchStarted": "{{count}} downloads started",
+    "batchFailed": "{{success}} started, {{failed}} failed",
+    "filesRemovedFromDisk": "{{count}} file(s) removed — no longer found on disk"
   },
   "linkExpired": {
     "title": "Expired Link",
@@ -172,6 +214,8 @@
     "manualUrl": "Paste new link",
     "manualUrlDesc": "If you have the new direct link to the file, paste it here. The download will resume from where it left off.",
     "pasteUrlPlaceholder": "https://cdn.example.com/file.zip",
+    "or": "or",
+    "sourcePage": "Source page: {{url}}",
     "paste": "Paste",
     "resumeWithNewLink": "Resume with new link",
     "resuming": "Resuming...",

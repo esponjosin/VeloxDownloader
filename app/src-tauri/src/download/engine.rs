@@ -192,7 +192,7 @@ async fn fallback_full_download(
         .await
         .map_err(|e| format!("Failed to open file: {}", e))?;
 
-    let mut writer = tokio::io::BufWriter::with_capacity(16 * 1024 * 1024, file);
+    let mut writer = tokio::io::BufWriter::with_capacity(1024 * 1024, file);
     let mut stream = response.bytes_stream();
     let mut downloaded: u64 = 0;
     let mut window_bytes: u64 = 0;
@@ -240,6 +240,25 @@ async fn fallback_full_download(
         download_id
     );
     Ok(downloaded)
+}
+
+/// Remove a file, retrying briefly on Windows in case the I/O actor / worker
+/// still holds the file handle for a few milliseconds while it shuts down.
+async fn remove_file_with_retry(path: &std::path::Path) {
+    for attempt in 0..25 {
+        if !path.exists() {
+            return;
+        }
+        match tokio::fs::remove_file(path).await {
+            Ok(()) => return,
+            Err(_) if attempt < 24 => {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            Err(e) => {
+                log::warn!("[REMOVE] Could not delete {}: {}", path.display(), e);
+            }
+        }
+    }
 }
 
 impl Engine {
@@ -1127,6 +1146,9 @@ impl Engine {
 
                     if is_cancelled {
                         log::info!("[{}] Download cancelled", short_id(&id_clone));
+                        // Stop the work-stealing monitor right away so it releases its
+                        // disk_tx clone and cannot spawn new workers after cancellation.
+                        monitor_handle.abort();
                         if let Some(ref handle) = fallback_app_handle {
                             let _ = handle.emit("download-progress", DownloadProgressPayload {
                                 id: id_clone.clone(), progress: 0,
@@ -1439,6 +1461,8 @@ impl Engine {
             let mut tasks = self.tasks.write().await;
             if let Some(task) = tasks.get_mut(&id) {
                 task.status = DownloadStatus::Cancelled;
+                // Signal all chunk workers / fallback / retry loops to stop immediately.
+                task.is_paused.store(true, Ordering::SeqCst);
             } else {
                 return Err("Download not found".to_string());
             }
@@ -1454,16 +1478,9 @@ impl Engine {
     /// Fully remove a task from the engine. If delete_file is true, also delete
     /// the downloaded file and its .part from disk, plus the checkpoint.
     pub async fn remove_task_and_file(&self, id: &str, delete_file: bool) -> Result<(), String> {
-        // Cancel active download first so workers stop writing to disk
-        let is_active = {
-            let tasks = self.tasks.read().await;
-            tasks.get(id).map(|t| t.status == DownloadStatus::Downloading).unwrap_or(false)
-        };
-        if is_active {
-            let _ = self.cancel_download(id.to_string()).await;
-            // Brief pause to let workers detect cancellation and flush
-            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-        }
+        // Cancel active download first so workers stop downloading/writing to disk.
+        // This sets the shared is_paused flag used by every chunk worker and retry loop.
+        let cancel_result = self.cancel_download(id.to_string()).await;
 
         let task = {
             let mut tasks = self.tasks.write().await;
@@ -1471,16 +1488,12 @@ impl Engine {
         };
         match task {
             Some(task) => {
+                let _ = cancel_result;
                 if delete_file {
-                    let path = std::path::Path::new(&task.save_path);
-                    if path.exists() {
-                        let _ = std::fs::remove_file(path);
-                    }
-                    let part_path = format!("{}.part", task.save_path);
-                    let part = std::path::Path::new(&part_path);
-                    if part.exists() {
-                        let _ = std::fs::remove_file(part);
-                    }
+                    let path = std::path::PathBuf::from(&task.save_path);
+                    let part_path = std::path::PathBuf::from(format!("{}.part", task.save_path));
+                    remove_file_with_retry(&path).await;
+                    remove_file_with_retry(&part_path).await;
                 }
                 let cp_dir = crate::download::checkpoint::get_default_checkpoint_dir();
                 let cp_manager = crate::download::checkpoint::CheckpointManager::new(cp_dir);

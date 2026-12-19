@@ -1,199 +1,240 @@
 # Velox Downloader
 
-**Velox Downloader** is a premium, open-source desktop download manager with browser extension integration for Chrome, Firefox, and Edge. It captures downloads from your browser and processes them with parallel chunked downloading, speed control, queues, CDN link recovery, and resume-after-restart via checkpoints.
+**Velox Downloader** is a desktop download manager with browser extension integration for Chrome, Firefox, and Edge. It captures downloads from your browser and processes them with parallel chunked downloading, speed control, queues, CDN link recovery, and resume-after-restart via checkpoints.
 
 ---
 
-## 🚀 Features
+## Features
 
 | Feature | Description |
 |---------|-------------|
 | **Parallel Chunked Downloads** | Files are split into configurable chunks (8 by default) downloaded in parallel via HTTP Range requests for maximum speed |
 | **Browser Integration** | Chrome, Firefox, and Edge extensions capture downloads via native messaging and forward them to the desktop app |
-| **Speed Limiting** | Per-download and global speed limits using a token bucket rate limiter |
+| **Speed Limiting** | Per-download and global speed limits using a token bucket rate limiter, with configurable presets |
 | **Queues** | Organize downloads into named queues with intelligent concurrency |
 | **Auto-Resume** | Checkpoint-based resume allows continuing downloads after app restart or system reboot |
 | **CDN Link Recovery** | Auto-resolves file-hosting landing pages (gofile.io, Dropbox, Google Drive, Pixeldrain, MediaFire, 1fichier) to direct download links |
 | **Deep URL Probe** | Validates content, detects anti-bot pages, checks Range support, extracts filename/ETag/metadata before downloading |
 | **Taskbar Progress** | Windows taskbar progress bar shows aggregated progress of all active downloads |
-| **Tray Menu** | System tray with Show/Hide, Open, Settings, Check for Updates, and Quit |
-| **Auto-Update** | Checks GitHub Releases for new versions and can download/install updates automatically |
+| **Tray Menu** | System tray with Show/Hide, Settings, Check for Updates, and Quit |
+| **Built-in Installer & Auto-Update** | Lightweight Tauri 2 installer downloads signed release packages from GitHub Releases; updates are downloaded in the background and applied on restart |
 | **Path Variables** | Save paths support variables: `%date%`, `%year%`, `%month%`, `%day%`, `%content_type%`, `%domain%` |
 | **Per-Host Strategies** | Download behavior (timeouts, compression, chunk counts, User-Agent) adapts per host |
+| **English / Spanish UI** | Full localization for the desktop app and browser extensions |
 
 ---
 
-## 📦 Installation
+## Installation
 
-### Download Installers
+### Windows
 
-Go to the [Releases](https://github.com/esponjosin/VeloxDownloader/releases) page and download:
+Download the installer:
 
-- **NSIS Installer**: `VeloxDownloader_x.x.x_x64-setup.exe`
-- **MSI Installer**: `VeloxDownloader_x.x.x_x64_en-US.msi`
+- [velox-downloader-setup-windows-x64.exe](https://github.com/esponjosin/VeloxDownloader/releases/latest/download/velox-downloader-setup-windows-x64.exe)
+
+Run it normally. Velox installs per user in `%LOCALAPPDATA%\Programs\VeloxDownloader` (no administrator rights required), adds an entry to **Installed apps**, creates a Start Menu shortcut, and optionally a desktop shortcut.
+
+> **SmartScreen:** the installer is not code-signed yet, so Windows may show *"Windows protected your PC"*. Choose **More info → Run anyway**.
+
+### Linux (x64)
+
+Download the installer and mark it executable:
+
+```bash
+curl -LO https://github.com/esponjosin/VeloxDownloader/releases/latest/download/velox-downloader-setup-linux-x64
+chmod +x velox-downloader-setup-linux-x64
+./velox-downloader-setup-linux-x64
+```
+
+The app installs to `~/.local/share/velox-downloader`, creates `~/.local/share/applications/velox-downloader.desktop` and an optional desktop shortcut.
+
+Runtime dependencies (Debian/Ubuntu):
+
+```bash
+sudo apt install libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1
+```
+
+The installer displays this command if any required library is missing.
+
+### Upgrading from v0.1.0 (old NSIS installer)
+
+v0.1.0 used the old NSIS installer and `tauri-plugin-updater`, which cannot understand the new `tar.zst` packages. Download and run the new Setup **once**; it detects the previous NSIS installation, migrates it (keeping your configuration and downloads in `%APPDATA%\velox-downloader`), and from then on updates are handled by the app itself.
 
 ### Install the Browser Extension
 
 After installing the desktop app:
 
-1. **Run the app once** — this auto-registers the native messaging host for Chrome, Firefox, and Edge
-2. **Chrome**: Go to `chrome://extensions`, enable Developer mode, and load `dist_chrome/` as an unpacked extension (or install from Chrome Web Store)
-3. **Firefox**: Load `dist_firefox/` as a temporary add-on, or install from Firefox Add-ons
+1. **Run the app once** — the app registers the native messaging host on every startup for Chrome, Chromium, Edge, Brave, and Firefox.
+2. **Chrome / Chromium / Edge / Brave:** load `dist_chrome/` as an unpacked extension or install the packaged extension.
+3. **Firefox:** load `dist_firefox/` as a temporary add-on.
+
+> **Linux limitation:** browsers installed as Snap or Flatpak run in a sandbox and may not be able to launch the native messaging host. Use distribution packages (`.deb`/`.rpm`/native) for full browser integration.
 
 ---
 
-## 🛠️ Development
+## Updates
+
+Updates use signed release metadata instead of the GitHub API:
+
+1. The app checks `releases/latest/download/manifest.json` at startup and every 6 hours (and from the tray menu **Buscar actualizaciones**).
+2. The manifest signature (minisign) is verified **before** parsing; package URLs and SHA256 hashes come only from the signed manifest.
+3. The matching `.tar.zst` package is downloaded in the background to the user cache and its SHA256 is verified.
+4. The UI shows **"Update ready — restart to apply"**. The user can apply it from **Settings → Updates**, from the tray, or automatically on quit if **"Apply updates on close"** is enabled.
+5. Applying an update launches `<install>/installer --update --wait-pid <pid> --launch`; the installer re-verifies the signature and hash, waits for the app to exit, swaps files atomically with rollback, and relaunches the app.
+
+---
+
+## Development
 
 ### Prerequisites
 
-- **Node.js** 20+
-- **pnpm** 9+
+- **Node.js** 22.15+ (release scripts use built-in `zlib` zstd support)
 - **Rust** stable toolchain
+- Linux: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`
 
-### Build the Desktop App (Tauri)
+### Desktop App (`app/`)
 
 ```bash
 cd app
 npm install
-npm run build          # Frontend TypeScript + Vite build
-npm run tauri build    # Rust release build + NSIS + MSI installers
+npm run dev            # Vite dev server on port 1420
+npm run build          # TypeScript check + Vite production build
+npx tauri build --no-bundle
 ```
 
-Output installers:
-- `src-tauri/target/release/bundle/nsis/VeloxDownloader_*_setup.exe`
-- `src-tauri/target/release/bundle/msi/VeloxDownloader_*_en-US.msi`
+### Installer (`installer/`)
 
-### Build the Browser Extensions
+The installer is a separate Tauri 2 project (no shared crate with the app) so its binary stays small and fast.
+
+```bash
+cd installer
+npm install
+npm run dev            # Vite dev server on port 1421
+npx tauri build --no-bundle
+```
+
+Outputs: `app/src-tauri/target/release/velox-downloader(.exe)` and `installer/src-tauri/target/release/velox-installer(.exe)`.
+
+### Browser Extensions (`extension-v2/`)
 
 ```bash
 cd extension-v2
 npm install
-npm run build          # Chrome extension -> dist_chrome/
-npm run build:firefox  # Firefox extension -> dist_firefox/
+npm run build          # Chrome -> dist_chrome/
+npm run build:firefox  # Firefox -> dist_firefox/
 ```
 
-### Full Release Build
-
-From the repository root:
+### Release Build (local)
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build-release.ps1
 ```
 
-This builds the Tauri app, both extensions, and packages everything into the `release/` folder.
+### Publishing a Release (CI)
 
-### Development Mode
+Push a tag matching the version (for example `v0.2.0`, or `v0.2.0-rc.1` for a pre-release). `.github/workflows/release.yml`:
 
-```bash
-# Terminal 1: Desktop app
-cd app
-npm run tauri
+1. Verifies the tag matches `app` and `installer` versions (`scripts/check-version.mjs`).
+2. Builds the installer first, then the app, on Windows and Ubuntu 22.04 (`tauri build --no-bundle`).
+3. Packages `velox-downloader-<version>-<platform>.tar.zst` and the standalone setup binaries (`scripts/package.mjs`).
+4. Builds extension zips, generates `manifest.json` (`scripts/make-manifest.mjs`), and signs it with `tauri signer sign`.
+5. Publishes all assets with `gh release create`.
 
-# Terminal 2: Chrome extension (watch mode)
-cd extension-v2
-npm run dev
-```
+Required repository secrets:
 
----
+- `TAURI_SIGNING_PRIVATE_KEY` — private key generated with `tauri signer generate`
+- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` — its password
 
-## 🏗️ Architecture
+The matching public key must be embedded in `PUBKEY` in both `installer/src-tauri/src/consts.rs` and `app/src-tauri/src/updater.rs`.
 
-```
-Browser Extension (MV3) → Native Messaging → Tauri App (Rust backend)
-```
+### CLI Contract (installer binary)
 
-### Desktop App (`app/`)
+| Arguments | Behavior |
+|-----------|----------|
+| *(none)* | Install if not installed; otherwise show up-to-date or offer update |
+| `--update` | Update mode. Options: `--wait-pid <pid>`, `--package <path>` (only accepted inside the updates cache), `--launch`, `--silent` |
+| `--uninstall` | Uninstall mode. Options: `--keep-data`, `--delete-data`, `--silent` |
+| `--silent` | No window; exit code 0 means success |
 
-**Frontend** — React 18 + TypeScript + Tailwind CSS 3 + Radix UI + i18next (EN/ES)
+Useful environment variables:
 
-**Backend** — Rust, Tauri 2:
-- `main.rs` — Tauri setup, native messaging TCP server, download pipeline, path variable expansion, proxy broadcast, auto-update
-- `download/engine.rs` — DownloadEngine with chunked downloads, speed limiting, concurrent queue, progress events, checkpoint save/restore
-- `download/task.rs` — DownloadTask with chunk info and speed tracking
-- `download/chunk.rs` — HTTP Range request chunk download
-- `download/probe.rs` — URL validation, anti-bot detection, Range support check
-- `download/resolver.rs` — File-hosting service resolver (gofile.io, Dropbox, Google Drive, etc.)
-- `download/checkpoint.rs` — Persists download state for resume across restarts
+- `VELOX_MANIFEST_URL` (debug builds only) — override manifest URL, e.g. for a pre-release.
+- `VELOX_INSTALLER_NO_ROUNDED=1` — disable rounded corners on Linux without a compositor.
 
-### Extension V2 (`extension-v2/`)
+### Release Artifacts
 
-Chrome MV3 + Firefox extension built with Vite, React 19, Tailwind CSS 4:
-- `src/pages/background/` — Service worker with native messaging connection
-- `src/pages/popup/` — Enable/disable, global pause, domain lists, stats
-- `src/pages/options/` — Detailed configuration page
-- `src/pages/content/` — Content script for page interaction
+Each `vX.Y.Z` release publishes:
+
+- `velox-downloader-X.Y.Z-windows-x64.tar.zst` / `velox-downloader-X.Y.Z-linux-x64.tar.zst`
+- `manifest.json` and `manifest.json.sig`
+- `velox-downloader-setup-windows-x64.exe` / `velox-downloader-setup-linux-x64` (stable, unversioned names for fixed download links)
+- `chrome-extension.zip` / `firefox-extension.zip`
 
 ---
 
-## ⚙️ Configuration
+## Configuration & Data Locations
 
-Configuration is stored in `%APPDATA%\velox-downloader\config.json` and managed through:
-- The desktop app UI (settings panel)
-- The extension popup/options (synced via native messaging)
+User data always lives outside the installation folder, so updates never touch it:
 
-Key settings:
-- Download folder and path templates
-- Default chunk count (connections)
-- Speed presets (Unlimited / Low / Medium / High)
-- Blocked domains
-- Proxy servers
-- Queues
+| Data | Windows | Linux |
+|------|---------|-------|
+| Config & checkpoints | `%APPDATA%\velox-downloader\` | `~/.config/velox-downloader/` |
+| Installer logs | `%LOCALAPPDATA%\velox-downloader\logs\installer.log` | `~/.local/state/velox-downloader/installer.log` |
+| Update cache | `%LOCALAPPDATA%\velox-downloader\updates\<version>\` | `~/.cache/velox-downloader/updates/<version>/` |
+| Install folder | `%LOCALAPPDATA%\Programs\VeloxDownloader\` | `~/.local/share/velox-downloader/` |
 
 ---
 
-## 🔄 Auto-Update
+## Native Messaging
 
-The app checks for updates via the GitHub Releases API:
+The app registers the native messaging host on **every startup** (idempotent, so reinstalling in a new path fixes itself):
 
-```
-https://api.github.com/repos/esponjosin/velox-downloader/releases/latest
-```
+- **Windows:** `%APPDATA%\velox-downloader\com.velox.downloader-host.json` plus registry keys under `HKCU\Software\{Google\Chrome, Mozilla, Microsoft\Edge}\NativeMessagingHosts\com.velox.downloader`.
+- **Linux:** `com.velox.downloader.json` (file name matches the manifest `name` field, as Linux requires) in the native messaging folders for Chrome, Chromium, Edge, Brave, and Firefox.
 
-When a new release is published, users can click **"Buscar actualizaciones"** (Check for Updates) in the tray menu to download and install the new version.
-
-For signed updates, the updater public key is embedded in `tauri.conf.json` and releases are signed via GitHub Actions.
+**Do not ship** `extension-v2/native-messaging-host.json` — it contains a hardcoded development path.
 
 ---
 
-## 📁 Native Messaging
-
-The Rust app auto-registers the native messaging host on first run:
-- Writes host config to `%APPDATA%\velox-downloader\com.velox.downloader-host.json`
-- Registers registry keys for Chrome, Firefox, and Edge
-- Uses the installed `.exe` path automatically
-
-**Do not ship** `extension-v2/native-messaging-host.json` — it contains a hardcoded development path. The app handles registration.
-
----
-
-## 🧩 Project Structure
+## Project Structure
 
 ```
 Velox V2/
-├── .github/workflows/release.yml   # GitHub Actions CI/CD
-├── build-release.ps1              # Full release build script
-├── dev-setup.bat                  # Development setup (Rust build + native messaging registration)
-├── RELEASE.md                     # Release process documentation
-├── icon.png                       # Source icon
-├── app/                           # Tauri desktop app
-│   ├── src-tauri/                 # Rust backend
-│   ├── src/                       # React frontend
-│   └── package.json
-├── extension-v2/                  # Chrome & Firefox extension
-│   ├── src/pages/background/      # Service worker
-│   ├── src/pages/popup/           # Popup UI
-│   ├── src/pages/options/         # Options page
-│   ├── src/pages/content/         # Content script
-│   └── manifest.json
-└── docs/                          # Project documentation
-    ├── CLAUDE.md                  # Architecture & codebase guide
-    ├── DESIGN.md                  # Design system
-    └── PRODUCT.md                 # Product requirements
+├── .github/workflows/release.yml   # CI: build matrix, manifest signing, release
+├── scripts/
+│   ├── check-version.mjs           # Tag vs. app/installer versions
+│   ├── package.mjs                 # Builds tar.zst package + setup binary
+│   └── make-manifest.mjs           # Builds signed manifest source
+├── build-release.ps1               # Local release build
+├── icon.png                        # Source icon
+├── app/                            # Tauri 2 desktop app
+│   ├── src-tauri/src/
+│   │   ├── main.rs                 # Tauri setup, download pipeline, tray, native messaging bridge
+│   │   ├── updater.rs              # Own updater: signed manifest, background download, apply on restart
+│   │   ├── native_host.rs          # Native messaging registration (Windows + Linux)
+│   │   └── download/               # Download engine, probe, resolver, checkpoints, rate limiter
+│   └── src/                        # React 18 + TypeScript + Tailwind frontend
+├── installer/                      # Standalone Tauri 2 installer (no embedded app)
+│   ├── src/                        # React + TypeScript installer UI (6 states, ES/EN)
+│   └── src-tauri/src/
+│       ├── main.rs                 # CLI modes, Tauri commands, singleton, relocation
+│       ├── flows.rs                # Install / update / uninstall flows
+│       ├── manifest.rs, verify.rs  # Signed manifest (verified before parsing), SHA256
+│       ├── download.rs, extract.rs # Streaming download + hashing, safe tar.zst extraction
+│       ├── swap.rs                 # Atomic swap with rollback and orphan recovery
+│       ├── process.rs              # Find/kill processes inside install folder
+│       ├── native_host.rs          # Native messaging registration
+│       └── integration/            # Windows registry/.lnk, Linux .desktop/icons
+└── extension-v2/                   # Chrome & Firefox MV3 extension
+    ├── src/pages/background/       # Service worker
+    ├── src/pages/popup/            # Popup UI
+    ├── src/pages/options/          # Options page
+    └── src/pages/content/          # Content script
 ```
 
 ---
 
-## 🤝 Contributing
+## Contributing
 
 1. Fork the repository
 2. Create a feature branch (`git checkout -b feature/your-feature`)
@@ -203,12 +244,12 @@ Velox V2/
 
 ---
 
-## 📄 License
+## License
 
 MIT License. See the `LICENSE` file for details.
 
 ---
 
-## 🙏 Acknowledgments
+## Acknowledgments
 
 Built with [Tauri](https://tauri.app/), [React](https://reactjs.org/), and the open-source community.

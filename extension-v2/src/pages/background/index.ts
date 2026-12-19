@@ -3,6 +3,8 @@
 // Persistent native connection + capture filter system
 // ============================================================
 
+import { getStoredLang, translate } from '../../i18n';
+
 console.log('Velox Downloader V2 - Background script loaded');
 
 // ============================================================
@@ -69,7 +71,7 @@ const NATIVE_APP_ID = 'com.velox.downloader';
 let nativePort: browser.runtime.Port | null = null;
 let pendingRequests = new Map<string, (response: any) => void>();
 let requestIdCounter = 0;
-let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let cachedConfig: VeloxConfig | null = null;
 
 // Bypass URLs cache for rejected downloads
 const bypassUrls = new Set<string>();
@@ -142,22 +144,14 @@ function connectNative(): void {
         resolve({ success: false, error: 'disconnected' });
       }
       pendingRequests.clear();
-      // Reconnect after delay
-      scheduleReconnect();
+      // No auto-reconnect: the port is re-created lazily by sendViaPort() on
+      // the next captured download. Reconnecting eagerly here would keep
+      // waking up / launching the native app in the background.
     });
   } catch (error) {
     console.error('failed to connect native:', error);
     nativePort = null;
-    scheduleReconnect();
   }
-}
-
-function scheduleReconnect(): void {
-  if (reconnectTimer) return;
-  reconnectTimer = setTimeout(() => {
-    reconnectTimer = null;
-    connectNative();
-  }, 5000);
 }
 
 function sendViaPort(message: Record<string, unknown>, timeoutMs = 30000): Promise<any> {
@@ -250,9 +244,11 @@ function normalizeDomain(domain: string): string {
 }
 
 async function loadConfig(): Promise<VeloxConfig> {
+  if (cachedConfig) return cachedConfig;
   try {
     const result = await browser.storage.local.get(CONFIG_KEY);
-    return (result[CONFIG_KEY] as VeloxConfig) || DEFAULT_CONFIG;
+    cachedConfig = (result[CONFIG_KEY] as VeloxConfig) || DEFAULT_CONFIG;
+    return cachedConfig;
   } catch {
     return DEFAULT_CONFIG;
   }
@@ -275,6 +271,7 @@ async function loadStats(): Promise<StatsData> {
 }
 
 async function saveConfig(config: VeloxConfig): Promise<void> {
+  cachedConfig = config;
   await browser.storage.local.set({ [CONFIG_KEY]: config });
 
   // Sync blocked domains to the native app!
@@ -361,25 +358,16 @@ async function sendToNativeApp(download: DownloadItem, pageUrl: string): Promise
   try {
     const domain = extractDomain(download.finalUrl || download.url || '');
     if (domain) {
-      const cookieList = await browser.cookies.getAll({ domain });
-      if (cookieList && cookieList.length > 0) {
-        cookies = cookieList
-          .map(c => `${c.name}=${c.value}`)
-          .join('; ');
-        console.log(`captured ${cookieList.length} cookies for domain ${domain}`);
-      }
-      // Also try parent domain (e.g., .example.com)
       const parts = domain.split('.');
+      // Run domain + parent-domain cookie queries in parallel to cut latency
+      const queries: Promise<any[]>[] = [browser.cookies.getAll({ domain })];
       if (parts.length > 2) {
-        const parentDomain = '.' + parts.slice(-2).join('.');
-        const parentCookies = await browser.cookies.getAll({ domain: parentDomain });
-        if (parentCookies && parentCookies.length > 0) {
-          const parentStr = parentCookies
-            .map(c => `${c.name}=${c.value}`)
-            .join('; ');
-          cookies = cookies ? cookies + '; ' + parentStr : parentStr;
-          console.log(`captured ${parentCookies.length} parent-domain cookies for ${parentDomain}`);
-        }
+        queries.push(browser.cookies.getAll({ domain: '.' + parts.slice(-2).join('.') }));
+      }
+      const results = await Promise.all(queries);
+      const allCookies = results.flat();
+      if (allCookies.length > 0) {
+        cookies = allCookies.map(c => `${c.name}=${c.value}`).join('; ');
       }
     }
   } catch (err) {
@@ -401,11 +389,8 @@ async function sendToNativeApp(download: DownloadItem, pageUrl: string): Promise
     },
   };
 
-  console.log('sending to native:', payload);
-
   const response = await sendViaPort(payload);
   if (response && (response.success === true || response.message === 'success')) {
-    console.log('download captured:', download.filename);
     return true;
   }
   console.log('native response:', response?.message || response);
@@ -442,7 +427,8 @@ browser.downloads.onCreated.addListener(async (download: DownloadItem) => {
     return;
   }
 
-  const pageUrl = await getActiveTabUrl();
+  // DownloadItem.referrer is often already available — avoid an extra tabs.query when possible
+  const pageUrl = download.referrer || await getActiveTabUrl();
   const success = await sendToNativeApp(download, pageUrl);
 
   if (success) {
@@ -459,15 +445,32 @@ browser.downloads.onCreated.addListener(async (download: DownloadItem) => {
 // ============================================================
 // Context Menu for Manual Capture
 // ============================================================
-try {
-  browser.contextMenus.removeAll(() => {
-    browser.contextMenus.create({
-      id: 'velox-manual-capture',
-      title: 'Capturar con Velox',
-      contexts: ['link', 'page'],
+async function setupContextMenu(): Promise<void> {
+  const lang = await getStoredLang();
+  try {
+    browser.contextMenus.removeAll(() => {
+      browser.contextMenus.create({
+        id: 'velox-manual-capture',
+        title: translate(lang, 'background.captureMenu'),
+        contexts: ['link', 'page'],
+      });
     });
-  });
-} catch (_) { /* ignore */ }
+  } catch (_) { /* ignore */ }
+}
+
+setupContextMenu();
+
+// Update context menu label when the user changes the extension language
+// and keep the in-memory config cache in sync with changes from popup/options.
+browser.storage?.onChanged?.addListener((changes, area) => {
+  if (area !== 'local') return;
+  if (changes[CONFIG_KEY]) {
+    cachedConfig = (changes[CONFIG_KEY].newValue as VeloxConfig) || DEFAULT_CONFIG;
+  }
+  if (changes.velox_language) {
+    setupContextMenu();
+  }
+});
 
 browser.contextMenus?.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== 'velox-manual-capture') return;
@@ -502,11 +505,12 @@ browser.contextMenus?.onClicked.addListener(async (info, tab) => {
 
   if (success) {
     await incrementStats(domain);
+    const lang = await getStoredLang();
     browser.notifications?.create({
       type: 'basic',
       iconUrl: 'icon-128.png',
       title: 'Velox Downloader',
-      message: `Capturado: ${domain}`,
+      message: translate(lang, 'background.capturedNotification', { domain }),
     });
   }
 });
@@ -515,12 +519,12 @@ browser.contextMenus?.onClicked.addListener(async (info, tab) => {
 // Message Listener (from popup/options)
 // ============================================================
 
-browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  handleMessage(message).then(sendResponse);
+browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  handleMessage(message, sender).then(sendResponse);
   return true;
 });
 
-async function handleMessage(message: { type: string; payload?: unknown }): Promise<unknown> {
+async function handleMessage(message: { type: string; payload?: unknown }, sender?: any): Promise<unknown> {
   switch (message.type) {
     case 'get_config': {
       const config = await loadConfig();
@@ -567,12 +571,16 @@ async function handleMessage(message: { type: string; payload?: unknown }): Prom
       const payload = message.payload as { media: DetectedMediaItem[]; pageUrl: string; pageTitle: string } | undefined;
       if (!payload?.media?.length) return { success: false, error: 'empty payload' };
 
-      // Get sender tab ID from the internal message sender
-      // We rely on the content script's tab being the active tab
+      // Use the sender tab id when available (avoids a tabs.query and works
+      // correctly when the user switched tabs while media was being detected).
       try {
-        const tabs = await browser.tabs.query({ active: true, currentWindow: true });
-        if (tabs[0]?.id) {
-          await addDetectedMedia(tabs[0].id, payload.media);
+        if (sender?.tab?.id != null) {
+          await addDetectedMedia(sender.tab.id, payload.media);
+        } else {
+          const tabs = await browser.tabs.query({ active: true, currentWindow: true });
+          if (tabs[0]?.id) {
+            await addDetectedMedia(tabs[0].id, payload.media);
+          }
         }
       } catch { /* ignore */ }
 

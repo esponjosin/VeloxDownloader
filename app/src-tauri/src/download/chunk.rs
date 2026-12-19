@@ -74,12 +74,16 @@ pub async fn download_chunk_dynamic(
                     }
                 }
             },
-            Arc::new(AtomicBool::new(false)),
+            is_paused.clone(),
         )
         .await
         {
             Ok(r) => r,
             Err(e) => {
+                if is_paused.load(Ordering::Relaxed) {
+                    // Paused/cancelled while waiting for the request — stop silently.
+                    return;
+                }
                 log::error!("Chunk {} failed: {:?}", chunk_info.index, e);
                 chunk_info.failed.store(true, Ordering::SeqCst);
                 let mut slot = error_slot.lock().unwrap();
@@ -90,6 +94,10 @@ pub async fn download_chunk_dynamic(
             }
         }
     };
+
+    if is_paused.load(Ordering::Relaxed) {
+        return;
+    }
 
     let status = response.status();
     if status.as_u16() == 200 {

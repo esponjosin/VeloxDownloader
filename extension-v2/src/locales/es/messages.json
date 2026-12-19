@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "Velox Downloader V2",
+    "description": "Nombre de la extensión"
+  },
+  "extDescription": {
+    "message": "Gestor de descargas de nueva generación con mensajería nativa",
+    "description": "Descripción de la extensión"
+  }
+}

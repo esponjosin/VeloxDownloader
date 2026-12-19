@@ -19,11 +19,11 @@ import {
     RefreshCw,
     FolderOpen,
     Loader,
-    AlertTriangle,
-    ExternalLink
+    AlertTriangle
 } from "lucide-react"
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { useState } from "react"
+import { listen } from '@tauri-apps/api/event'
+import { useEffect, useState } from "react"
 import { createPortal } from "react-dom"
 import type { Queue, FileItem } from "../lib/file-types"
 import { Trash2, Play, Plus } from "lucide-react"
@@ -51,6 +51,12 @@ interface ToolbarProps {
     onPauseQueue?: (id: string) => void
     onDeleteQueue?: (id: string) => void
     files?: FileItem[]
+    /** Controlled settings modal visibility (set by parent, e.g. from tray) */
+    isSettingsOpen?: boolean
+    /** Called when settings should be opened (e.g. from tray double-click) */
+    onSettingsOpen?: () => void
+    /** Called when settings modal should be closed (save/cancel/close) */
+    onSettingsClose?: () => void
 }
 
 export function Toolbar({
@@ -75,8 +81,12 @@ export function Toolbar({
     onPauseQueue,
     onDeleteQueue,
     files = [],
+    isSettingsOpen,
+    onSettingsOpen,
+    onSettingsClose,
 }: ToolbarProps) {
-    const [showSettings, setShowSettings] = useState(false)
+    const [localShowSettings, setLocalShowSettings] = useState(false)
+    const isSettingsModalOpen = isSettingsOpen !== undefined ? isSettingsOpen : localShowSettings
     const [tempSpeedVal, setTempSpeedVal] = useState(0)
     const [tempSpeedUnit, setTempSpeedUnit] = useState(1024 * 1024) // Default MB/s
     const [tempConcurrent, setTempConcurrent] = useState(maxConcurrent)
@@ -96,14 +106,21 @@ export function Toolbar({
     const [proxyHost, setProxyHost] = useState('')
     const [proxyType, setProxyType] = useState('http')
 
-    // GitHub Updates State
+    // Updater State
     const [checkingUpdate, setCheckingUpdate] = useState(false)
-    const [updateResult, setUpdateResult] = useState<any>(null)
-    const [updateError, setUpdateError] = useState<string | null>(null)
+    const [applyingUpdate, setApplyingUpdate] = useState(false)
+    const [currentVersion, setCurrentVersion] = useState('')
+    const [updateStatus, setUpdateStatus] = useState<any>(null)
+    const [tempApplyOnClose, setTempApplyOnClose] = useState(false)
 
     // Native Host registration state
     const [registeringHost, setRegisteringHost] = useState(false)
     const [hostRegisterResult, setHostRegisterResult] = useState<string | null>(null)
+
+    // Speed presets state (MB/s)
+    const [tempSpeedPresets, setTempSpeedPresets] = useState<{ slow: number; medium: number; fast: number; unlimited: number }>({
+        slow: 1, medium: 2, fast: 5, unlimited: 0
+    })
 
     const handleMinimize = async () => {
         try {
@@ -156,11 +173,17 @@ export function Toolbar({
             await invoke('update_blocked_domains', { domains: blockedDomains })
             await invoke('update_proxies', { proxies: proxyList })
             await invoke('update_config', { key: 'defaultDownloadFolder', value: tempDownloadFolder })
+            await invoke('update_config', { key: 'speedPresets', value: tempSpeedPresets })
+            await invoke('update_config', { key: 'applyUpdatesOnClose', value: tempApplyOnClose })
         } catch (e) {
             console.error('Failed to save settings:', e)
         }
 
-        setShowSettings(false)
+        if (onSettingsClose) {
+            onSettingsClose()
+        } else {
+            setLocalShowSettings(false)
+        }
     }
 
     const handleSelectDefaultFolder = async () => {
@@ -172,43 +195,99 @@ export function Toolbar({
         }
     }
 
-    const handleOpenSettings = async () => {
-        // Fetch config from Rust
-        try {
-            const response: any = await invoke('get_config')
-            if (response?.code === 1 && response.config) {
-                setBlockedDomains(response.config.blockedDomains || [])
-                setProxyList(response.config.proxies || [])
-                setTempDownloadFolder(response.config.defaultDownloadFolder || '')
+    // Load settings form data whenever the modal opens (toolbar button or tray)
+    useEffect(() => {
+        if (!isSettingsModalOpen) return
+        const loadSettings = async () => {
+            // Fetch config from Rust
+            try {
+                const response: any = await invoke('get_config')
+                if (response?.code === 1 && response.config) {
+                    setBlockedDomains(response.config.blockedDomains || [])
+                    setProxyList(response.config.proxies || [])
+                    setTempDownloadFolder(response.config.defaultDownloadFolder || '')
+                    setTempApplyOnClose(Boolean(response.config.applyUpdatesOnClose))
+                    if (response.config.speedPresets) {
+                        const sp = response.config.speedPresets as any
+                        setTempSpeedPresets({
+                            slow: sp.slow ?? 1,
+                            medium: sp.medium ?? 2,
+                            fast: sp.fast ?? 5,
+                            unlimited: sp.unlimited ?? 0
+                        })
+                    }
+                }
+            } catch (e) {
+                console.error('Failed to fetch blocked domains config:', e)
             }
-        } catch (e) {
-            console.error('Failed to fetch blocked domains config:', e)
-        }
 
-        // Initialize temp speed from bytes
-        if (globalSpeed === 0) {
-            setTempSpeedVal(0)
-            setTempSpeedUnit(1024 * 1024)
-        } else if (globalSpeed >= 1024 * 1024 * 1024 && globalSpeed % (1024 * 1024 * 1024) === 0) {
-            setTempSpeedVal(globalSpeed / (1024 * 1024 * 1024))
-            setTempSpeedUnit(1024 * 1024 * 1024)
-        } else if (globalSpeed >= 1024 * 1024 && globalSpeed % (1024 * 1024) === 0) {
-            setTempSpeedVal(globalSpeed / (1024 * 1024))
-            setTempSpeedUnit(1024 * 1024)
-        } else if (globalSpeed >= 1024 && globalSpeed % 1024 === 0) {
-            setTempSpeedVal(globalSpeed / 1024)
-            setTempSpeedUnit(1024)
+            // Initialize temp speed from bytes
+            if (globalSpeed === 0) {
+                setTempSpeedVal(0)
+                setTempSpeedUnit(1024 * 1024)
+            } else if (globalSpeed >= 1024 * 1024 * 1024 && globalSpeed % (1024 * 1024 * 1024) === 0) {
+                setTempSpeedVal(globalSpeed / (1024 * 1024 * 1024))
+                setTempSpeedUnit(1024 * 1024 * 1024)
+            } else if (globalSpeed >= 1024 * 1024 && globalSpeed % (1024 * 1024) === 0) {
+                setTempSpeedVal(globalSpeed / (1024 * 1024))
+                setTempSpeedUnit(1024 * 1024)
+            } else if (globalSpeed >= 1024 && globalSpeed % 1024 === 0) {
+                setTempSpeedVal(globalSpeed / 1024)
+                setTempSpeedUnit(1024)
+            } else {
+                setTempSpeedVal(globalSpeed)
+                setTempSpeedUnit(1)
+            }
+
+            // Load current updater status without starting a check
+            try {
+                const updaterState: any = await invoke('get_update_status')
+                if (updaterState?.currentVersion) setCurrentVersion(updaterState.currentVersion)
+                if (updaterState?.status) setUpdateStatus(updaterState.status)
+            } catch (e) {
+                console.error('Failed to load update status:', e)
+            }
+
+            setTempConcurrent(maxConcurrent)
+            setTempConnections(defaultConnections)
+            setActiveTab('downloads')
+        }
+        loadSettings()
+    }, [isSettingsModalOpen])
+
+    // Live updater status events (background download progress, ready, errors)
+    useEffect(() => {
+        let active = true
+        let unlisten: (() => void) | undefined
+        listen<any>('update-status', (event) => {
+            if (!active) return
+            const status = event.payload
+            setUpdateStatus(status)
+            if (status?.state !== 'checking') setCheckingUpdate(false)
+        }).then((fn) => {
+            if (active) unlisten = fn
+            else fn()
+        })
+        return () => {
+            active = false
+            if (unlisten) unlisten()
+        }
+    }, [])
+
+    const handleOpenSettings = () => {
+        if (onSettingsOpen) {
+            onSettingsOpen()
         } else {
-            setTempSpeedVal(globalSpeed)
-            setTempSpeedUnit(1)
+            setLocalShowSettings(true)
         }
+    }
 
-        setTempConcurrent(maxConcurrent)
-        setTempConnections(defaultConnections)
-        setActiveTab('downloads')
-        setUpdateResult(null)
-        setUpdateError(null)
-        setShowSettings(true)
+    const closeSettings = () => {
+        if (onSettingsClose) {
+            onSettingsClose()
+        } else {
+            setLocalShowSettings(false)
+        }
     }
 
     const handleRegisterNativeHost = async () => {
@@ -226,15 +305,25 @@ export function Toolbar({
 
     const handleCheckUpdates = async () => {
         setCheckingUpdate(true)
-        setUpdateResult(null)
-        setUpdateError(null)
+        setUpdateStatus({ state: 'checking', manual: true })
         try {
             const res = await invoke<any>('check_for_updates')
-            setUpdateResult(res)
+            if (res?.currentVersion) setCurrentVersion(res.currentVersion)
+            if (res?.status) setUpdateStatus(res.status)
         } catch (e: any) {
-            setUpdateError(String(e))
+            setUpdateStatus({ state: 'error', message: String(e), manual: true })
         } finally {
             setCheckingUpdate(false)
+        }
+    }
+
+    const handleApplyUpdate = async () => {
+        setApplyingUpdate(true)
+        try {
+            await invoke('apply_update')
+        } catch (e: any) {
+            setUpdateStatus({ state: 'error', message: String(e), manual: true })
+            setApplyingUpdate(false)
         }
     }
 
@@ -353,7 +442,7 @@ export function Toolbar({
         <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.02] border border-white/[0.05]">
             <span className="w-1.5 h-1.5 rounded-full bg-primary" />
             {/* Slots: de 9px a 11px */}
-            <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">{maxConcurrent} slots</span>
+            <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">{t('toolbar.slots', { count: maxConcurrent })}</span>
         </div>
 
         <button
@@ -381,10 +470,10 @@ export function Toolbar({
 </div>
 
             {/* Redesigned Premium AMOLED Tabbed Settings Modal */}
-            {showSettings && createPortal(
+            {isSettingsModalOpen && createPortal(
                 <div
                     className="fixed inset-0 bg-black/90 backdrop-blur-md flex items-center justify-center z-50 animate-fade-in"
-                    onClick={() => setShowSettings(false)}
+                    onClick={() => closeSettings()}
                 >
                     <div
                         className="bg-card border border-white/[0.05] rounded-2xl w-[600px] max-w-[95vw] h-[500px] max-h-[90vh] shadow-2xl shadow-black/50 relative overflow-hidden dialog-enter flex flex-col"
@@ -398,7 +487,7 @@ export function Toolbar({
                                 {t('toolbar.settings')}
                             </h3>
                             <button
-                                onClick={() => setShowSettings(false)}
+                                onClick={() => closeSettings()}
                                 className="text-muted-foreground hover:text-white hover:bg-white/[0.05] p-1.5 rounded-xl transition-colors"
                             >
                                 <X className="h-4.5 w-4.5" />
@@ -501,6 +590,58 @@ export function Toolbar({
                                             </div>
                                         </div>
 
+                                        {/* Speed Presets Configuration */}
+                                        <div className="group border-t border-white/[0.04] pt-4">
+                                            <label className="text-[10px] font-bold text-muted-foreground mb-1.5 block uppercase tracking-wider">
+                                                {t('toolbar.speedPresetsLabel')}
+                                            </label>
+                                            <div className="space-y-2">
+                                                <div className="flex items-center gap-3 bg-background border border-white/[0.05] px-3 py-2 rounded-xl">
+                                                    <span className="text-xs text-muted-foreground w-16">{t('speed.slow')}:</span>
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        value={tempSpeedPresets.slow}
+                                                        onChange={(e) => setTempSpeedPresets(prev => ({ ...prev, slow: Number(e.target.value) }))}
+                                                        className="w-20 bg-background border border-white/[0.05] text-white rounded-xl px-3 py-2 text-sm outline-none focus:border-primary transition-all font-mono"
+                                                        placeholder="1"
+                                                    />
+                                                    <span className="text-xs text-muted-foreground">MB/s</span>
+                                                </div>
+                                                <div className="flex items-center gap-3 bg-background border border-white/[0.05] px-3 py-2 rounded-xl">
+                                                    <span className="text-xs text-muted-foreground w-16">{t('speed.medium')}:</span>
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        value={tempSpeedPresets.medium}
+                                                        onChange={(e) => setTempSpeedPresets(prev => ({ ...prev, medium: Number(e.target.value) }))}
+                                                        className="w-20 bg-background border border-white/[0.05] text-white rounded-xl px-3 py-2 text-sm outline-none focus:border-primary transition-all font-mono"
+                                                        placeholder="2"
+                                                    />
+                                                    <span className="text-xs text-muted-foreground">MB/s</span>
+                                                </div>
+                                                <div className="flex items-center gap-3 bg-background border border-white/[0.05] px-3 py-2 rounded-xl">
+                                                    <span className="text-xs text-muted-foreground w-16">{t('speed.fast')}:</span>
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        value={tempSpeedPresets.fast}
+                                                        onChange={(e) => setTempSpeedPresets(prev => ({ ...prev, fast: Number(e.target.value) }))}
+                                                        className="w-20 bg-background border border-white/[0.05] text-white rounded-xl px-3 py-2 text-sm outline-none focus:border-primary transition-all font-mono"
+                                                        placeholder="5"
+                                                    />
+                                                    <span className="text-xs text-muted-foreground">MB/s</span>
+                                                </div>
+                                                <div className="flex items-center gap-3 bg-background border border-white/[0.05] px-3 py-2 rounded-xl">
+                                                    <span className="text-xs text-muted-foreground w-16">{t('speed.unlimited')}:</span>
+                                                    <span className="text-xs font-mono text-primary">∞</span>
+                                                </div>
+                                            </div>
+                                            <p className="text-[10px] text-muted-foreground/60 mt-1.5 leading-relaxed">
+                                                {t('toolbar.speedPresetsHint')}
+                                            </p>
+                                        </div>
+
                                         <div className="group">
                                             <label className="text-[10px] font-bold text-muted-foreground mb-1.5 block uppercase tracking-wider">
                                                 {t('toolbar.simultaneousLabel')}
@@ -556,7 +697,7 @@ export function Toolbar({
                                                     type="button"
                                                     onClick={handleSelectDefaultFolder}
                                                     className="h-9.5 px-3 bg-secondary/50 border border-white/[0.05] hover:bg-muted flex-shrink-0 rounded-xl text-muted-foreground hover:text-white transition-colors"
-                                                    title="Select folder"
+                                                    title={t('toolbar.selectFolder')}
                                                 >
                                                     <FolderOpen className="h-4 w-4" />
                                                 </button>
@@ -637,7 +778,7 @@ export function Toolbar({
                                         <div className="flex gap-2 shrink-0">
                                             <input
                                                 type="text"
-                                                placeholder="ip:port (e.g. 127.0.0.1:8080)"
+                                                placeholder={t('toolbar.proxyPlaceholder')}
                                                 value={proxyHost}
                                                 onChange={e => setProxyHost(e.target.value)}
                                                 onKeyDown={e => { if (e.key === 'Enter' && proxyHost.trim()) { handleAddProxy() } }}
@@ -702,14 +843,14 @@ export function Toolbar({
                                         <div className="flex items-center justify-between bg-white/[0.01] border border-white/[0.04] p-4 rounded-xl">
                                             <div>
                                                 <span className="text-[10px] text-muted-foreground uppercase tracking-wider block">{t('toolbar.buildVersion')}</span>
-                                                <span className="text-sm font-semibold text-white font-mono">v2.0.0</span>
+                                                <span className="text-sm font-semibold text-white font-mono">v{currentVersion || '0.2.0'}</span>
                                             </div>
                                             <button
                                                 onClick={handleCheckUpdates}
-                                                disabled={checkingUpdate}
-                                                className="bg-primary hover:opacity-90 text-primary-foreground text-xs font-bold px-4 py-2 rounded-xl transition-opacity flex items-center gap-1.5"
+                                                disabled={checkingUpdate || updateStatus?.state === 'downloading'}
+                                                className="bg-primary hover:opacity-90 text-primary-foreground text-xs font-bold px-4 py-2 rounded-xl transition-opacity flex items-center gap-1.5 disabled:opacity-60"
                                             >
-                                                {checkingUpdate ? (
+                                                {checkingUpdate || updateStatus?.state === 'downloading' ? (
                                                     <>
                                                         <Loader className="h-3.5 w-3.5 animate-spin" />
                                                         {t('toolbar.checking')}
@@ -723,46 +864,74 @@ export function Toolbar({
                                             </button>
                                         </div>
 
-                                        {updateResult && (
-                                            <div className="space-y-3 animate-slide-up">
-                                                {updateResult.isNewer ? (
-                                                    <div className="bg-primary/5 border border-primary/20 p-4 rounded-xl space-y-2">
-                                                        <span className="text-xs font-bold text-primary uppercase tracking-wider block">{t('toolbar.newVersionAvailable')}</span>
-                                                        <div className="text-xs text-white font-semibold">
-                                                            VeloxDownloader <span className="text-primary font-mono">v{updateResult.latestVersion}</span> (actualmente v{updateResult.currentVersion})
-                                                        </div>
-                                                        {updateResult.releaseNotes && (
-                                                            <div className="text-[10px] text-muted-foreground bg-background p-2.5 rounded-xl border border-white/[0.04] max-h-[100px] overflow-y-auto whitespace-pre-wrap font-mono scrollbar-thin">
-                                                                {updateResult.releaseNotes}
-                                                            </div>
-                                                        )}
-                                                        <a
-                                                            href={updateResult.htmlUrl}
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
-                                                            className="inline-flex items-center gap-1 text-xs text-primary font-semibold hover:underline"
-                                                        >
-                                                            {t('toolbar.downloadFromGithub')}
-                                                            <ExternalLink className="h-3.5 w-3.5" />
-                                                        </a>
-                                                    </div>
-                                                ) : (
-                                                    <div className="text-center text-xs text-muted-foreground py-6 border border-white/[0.04] rounded-xl bg-background/30">
-                                                        {t('toolbar.alreadyLatest')}
-                                                    </div>
-                                                )}
+                                        {updateStatus?.state === 'downloading' && (
+                                            <div className="bg-primary/5 border border-primary/20 p-4 rounded-xl space-y-2">
+                                                <div className="flex items-center justify-between text-xs">
+                                                    <span className="font-semibold text-primary">{t('toolbar.newVersionAvailable')}</span>
+                                                    <span className="font-mono text-primary">{updateStatus.percent ?? 0}%</span>
+                                                </div>
+                                                <div className="h-1.5 w-full rounded-full bg-white/[0.06] overflow-hidden">
+                                                    <div className="h-full bg-gradient-to-r from-primary to-accent transition-all duration-300" style={{ width: `${updateStatus.percent ?? 0}%` }} />
+                                                </div>
+                                                <span className="text-[10px] text-muted-foreground block">{t('toolbar.downloadingUpdate', { percent: updateStatus.percent ?? 0 })}</span>
                                             </div>
                                         )}
 
-                                        {updateError && (
+                                        {updateStatus?.state === 'ready' && (
+                                            <div className="bg-primary/5 border border-primary/20 p-4 rounded-xl space-y-2 animate-slide-up">
+                                                <span className="text-xs font-bold text-primary uppercase tracking-wider block">{t('toolbar.newVersionAvailable')}</span>
+                                                <div className="text-xs text-white font-semibold">
+                                                    VeloxDownloader <span className="text-primary font-mono">v{updateStatus.version}</span>
+                                                </div>
+                                                {updateStatus.notes && (
+                                                    <div className="text-[10px] text-muted-foreground bg-background p-2.5 rounded-xl border border-white/[0.04] max-h-[90px] overflow-y-auto whitespace-pre-wrap font-mono scrollbar-thin">
+                                                        {updateStatus.notes}
+                                                    </div>
+                                                )}
+                                                <div className="flex items-center justify-between gap-2 pt-1">
+                                                    <span className="text-[11px] text-white/85">{t('toolbar.updateReady')}</span>
+                                                    <button
+                                                        onClick={handleApplyUpdate}
+                                                        disabled={applyingUpdate}
+                                                        className="bg-primary hover:opacity-90 text-primary-foreground text-xs font-bold px-3.5 py-2 rounded-xl transition-opacity flex items-center gap-1.5 disabled:opacity-60 shrink-0"
+                                                    >
+                                                        {applyingUpdate ? <Loader className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                                                        {t('toolbar.restartToUpdate')}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {updateStatus?.state === 'upToDate' && updateStatus.manual && (
+                                            <div className="text-center text-xs text-muted-foreground py-5 border border-white/[0.04] rounded-xl bg-background/30">
+                                                {t('toolbar.alreadyLatest')}
+                                            </div>
+                                        )}
+
+                                        {updateStatus?.state === 'error' && updateStatus.manual && (
                                             <div className="bg-red-500/5 border border-red-500/20 p-3 rounded-xl flex gap-2 text-xs text-red-400">
                                                 <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
                                                 <div>
                                                     <span className="font-semibold block">{t('toolbar.updateError')}</span>
-                                                    <span className="text-[10px] text-muted-foreground">{updateError}</span>
+                                                    <span className="text-[10px] text-muted-foreground break-words">{updateStatus.message}</span>
                                                 </div>
                                             </div>
                                         )}
+
+                                        <div className="border-t border-white/[0.04] pt-4">
+                                            <label className="flex items-start gap-2.5 cursor-pointer group">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={tempApplyOnClose}
+                                                    onChange={(e) => setTempApplyOnClose(e.target.checked)}
+                                                    className="mt-0.5 h-4 w-4 rounded border-white/10 bg-background accent-primary"
+                                                />
+                                                <span className="text-xs font-medium text-white/90">{t('toolbar.applyUpdatesOnClose')}</span>
+                                            </label>
+                                            <p className="text-[10px] text-muted-foreground/60 mt-1.5 leading-relaxed pl-6">
+                                                {t('toolbar.applyUpdatesOnCloseHint')}
+                                            </p>
+                                        </div>
                                     </div>
                                 )}
                             </div>
@@ -771,7 +940,7 @@ export function Toolbar({
                         {/* Modal Footer */}
                         <div className="px-6 py-4 border-t border-white/[0.04] flex gap-3 justify-end shrink-0 bg-white/[0.01] relative z-10">
                             <button
-                                onClick={() => setShowSettings(false)}
+                                onClick={() => closeSettings()}
                                 className="bg-white/[0.02] border border-white/[0.05] text-muted-foreground hover:text-white hover:bg-white/[0.05] px-4 py-2 rounded-xl text-xs font-semibold transition-all"
                             >
                                 {t('toolbar.cancelSettings')}
@@ -854,21 +1023,21 @@ export function Toolbar({
                                                 <button 
                                                     className="h-7 w-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-white/[0.05] transition-colors" 
                                                     onClick={() => onStartQueue?.(q.id)}
-                                                    title="Start Queue"
+                                                    title={t('toolbar.startQueue')}
                                                 >
                                                     <Play className="h-3.5 w-3.5 fill-muted-foreground hover:fill-primary stroke-none" />
                                                 </button>
                                                 <button 
                                                     className="h-7 w-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-white/[0.05] transition-colors" 
                                                     onClick={() => onPauseQueue?.(q.id)}
-                                                    title="Pause Queue"
+                                                    title={t('toolbar.pauseQueue')}
                                                 >
                                                     <Pause className="h-3.5 w-3.5" />
                                                 </button>
                                                 <button 
                                                     className="h-7 w-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors" 
                                                     onClick={() => onDeleteQueue?.(q.id)}
-                                                    title="Delete Queue"
+                                                    title={t('toolbar.deleteQueue')}
                                                 >
                                                     <Trash2 className="h-3.5 w-3.5" />
                                                 </button>

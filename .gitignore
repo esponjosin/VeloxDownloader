@@ -20,6 +20,7 @@ build/
 src-tauri/target/
 src-tauri/gen/
 src-tauri/target/
+installer/src-tauri/gen/
 
 # === Rust ===
 target/

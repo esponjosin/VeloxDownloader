@@ -52,14 +52,16 @@ export function DownloadDetailPanel({ fileId, onClose }: DownloadDetailPanelProp
       return
     }
 
-    let unlisten: () => void;
+    let unlisten: (() => void) | undefined
+    let disposed = false
 
     const setup = async () => {
       try {
         const result = await invoke<DownloadDetail>('get_engine_download', { id: fileId })
+        if (disposed) return
         if (result) setDetail(result)
 
-        unlisten = await listen('download-progress', (event: any) => {
+        const stop = await listen('download-progress', (event: any) => {
           const payload = typeof event.payload === 'string' ? JSON.parse(event.payload) : event.payload;
           if (payload.id === fileId) {
             setDetail(prev => {
@@ -98,6 +100,12 @@ export function DownloadDetailPanel({ fileId, onClose }: DownloadDetailPanelProp
             })
           }
         })
+
+        if (disposed) {
+          stop()
+        } else {
+          unlisten = stop
+        }
       } catch (e) {
         console.error('Failed to fetch detail or setup listener:', e)
       }
@@ -106,7 +114,8 @@ export function DownloadDetailPanel({ fileId, onClose }: DownloadDetailPanelProp
     setup()
 
     return () => {
-      if (unlisten) unlisten();
+      disposed = true
+      if (unlisten) unlisten()
     }
   }, [fileId])
 
@@ -323,7 +332,7 @@ export function DownloadDetailPanel({ fileId, onClose }: DownloadDetailPanelProp
                               ? 'text-icon-green font-bold'
                               : 'text-muted-foreground'
                           }`}>
-                            {chunk.completed ? 'done' : `${chunkProgress.toFixed(0)}%`}
+                            {chunk.completed ? t('detail.done') : `${chunkProgress.toFixed(0)}%`}
                           </span>
                         </div>
                       )
@@ -381,7 +390,7 @@ export function DownloadDetailPanel({ fileId, onClose }: DownloadDetailPanelProp
                   {detail.speed_limit > 0 && (
                     <DetailMeta
                       icon={<Zap className="h-3.5 w-3.5" />}
-                      label="Speed limit"
+                      label={t('detail.speedLimit')}
                       value={formatSpeed(detail.speed_limit)}
                     />
                   )}
@@ -396,7 +405,7 @@ export function DownloadDetailPanel({ fileId, onClose }: DownloadDetailPanelProp
                   {detail.url && (
                     <DetailMeta
                       icon={<Globe className="h-3.5 w-3.5" />}
-                      label="Domain"
+                      label={t('detail.domain')}
                       value={(() => { try { return new URL(detail.url).hostname } catch { return '-' } })()}
                     />
                   )}

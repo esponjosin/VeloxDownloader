@@ -28,23 +28,24 @@ export interface DetectedMedia {
   thumbnail?: string;
 }
 
+const VIDEO_EXTS = new Set(['mp4', 'webm', 'avi', 'mkv', 'mov', 'flv', 'wmv', 'm4v', '3gp']);
+const AUDIO_EXTS = new Set(['mp3', 'flac', 'wav', 'aac', 'ogg', 'opus', 'm4a']);
+
 /** Get extension from URL path (lowercase, no query/hash). */
 function getUrlExtension(url: string): string | null {
-  try {
-    const path = new URL(url).pathname;
-    const match = path.match(/\.([a-z0-9]+)(?:$|[?#])/i);
-    return match ? match[1].toLowerCase() : null;
-  } catch {
-    return null;
-  }
+  // Avoid allocating a URL object on every anchor in the page
+  const clean = url.split(/[?#]/, 1)[0];
+  const slash = clean.lastIndexOf('/');
+  const dot = clean.lastIndexOf('.');
+  if (dot <= slash + 1 || dot === clean.length - 1) return null;
+  const ext = clean.slice(dot + 1).toLowerCase();
+  return /^[a-z0-9]+$/.test(ext) ? ext : null;
 }
 
 /** Guess media type from extension. */
 function extToMediaType(ext: string): 'video' | 'audio' | 'unknown' {
-  const videoExts = ['mp4', 'webm', 'avi', 'mkv', 'mov', 'flv', 'wmv', 'm4v', '3gp'];
-  const audioExts = ['mp3', 'flac', 'wav', 'aac', 'ogg', 'opus', 'm4a'];
-  if (videoExts.includes(ext)) return 'video';
-  if (audioExts.includes(ext)) return 'audio';
+  if (VIDEO_EXTS.has(ext)) return 'video';
+  if (AUDIO_EXTS.has(ext)) return 'audio';
   return 'unknown';
 }
 
@@ -71,7 +72,12 @@ function scanMediaElements(): DetectedMedia[] {
   for (const el of elements) {
     const tag = el.tagName.toLowerCase();
     const type = tag === 'video' ? 'video' as const : 'audio' as const;
-    const rect = el.getBoundingClientRect?.();
+    // Use intrinsic video dimensions instead of getBoundingClientRect():
+    // reading layout metrics here would force a synchronous reflow on every scan.
+    const videoEl = tag === 'video' ? (el as HTMLVideoElement) : null;
+    const size = videoEl && videoEl.videoWidth > 0
+      ? { width: videoEl.videoWidth, height: videoEl.videoHeight }
+      : undefined;
 
     // Check direct src attribute
     if (el.src && el.src.startsWith('http')) {
@@ -80,7 +86,7 @@ function scanMediaElements(): DetectedMedia[] {
         type,
         pageUrl,
         pageTitle,
-        size: tag === 'video' ? { width: rect?.width, height: rect?.height } : undefined,
+        size,
         duration: el.duration && isFinite(el.duration) ? el.duration : undefined,
         thumbnail: tag === 'video' ? extractPoster(el as HTMLVideoElement) : undefined,
       });
@@ -200,8 +206,16 @@ function scanStreamLinks(): DetectedMedia[] {
 
   // Scan inline scripts for .m3u8/.mpd URLs
   const scripts = document.querySelectorAll<HTMLScriptElement>('script:not([src])');
+  // Cap the total amount of script text scanned per pass so pages with huge
+  // inline JSON/state blobs (Next.js, Nuxt, etc.) don't stall the scan.
+  const MAX_SCRIPT_SCAN_CHARS = 512 * 1024;
+  let scannedChars = 0;
   for (const script of scripts) {
+    if (scannedChars >= MAX_SCRIPT_SCAN_CHARS) break;
     const text = script.textContent || '';
+    scannedChars += text.length;
+    // Cheap substring check before running the regex
+    if (!text.includes('.m3u8') && !text.includes('.mpd')) continue;
     const streamRegex = /https?:\/\/[^\s"']+\.(m3u8|mpd)[^\s"']*/gi;
     let match;
     while ((match = streamRegex.exec(text)) !== null) {

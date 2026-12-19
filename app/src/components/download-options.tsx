@@ -90,7 +90,7 @@ export function DownloadOptions({
             <div className="bg-gradient-to-br from-background/60 to-background/30 rounded-xl p-4 border border-icon-cyan/20 overflow-hidden">
               <div className="text-xs text-icon-cyan mb-2 flex items-center gap-1.5">
                 <File className="h-3 w-3" />
-                URL original
+                {t('downloadOptions.originalUrl')}
               </div>
               <div className="text-sm text-white truncate font-mono" title={url}>{url}</div>
             </div>
@@ -102,14 +102,14 @@ export function DownloadOptions({
               </label>
               <Input
                 id="filename"
-                placeholder="archivo.zip"
+                placeholder={t('downloadOptions.filenamePlaceholder')}
                 value={filename}
                 onChange={(e) => {
                   const val = e.target.value
                   setFilename(val)
                   const ILLEGAL_FILENAME_RE = /[\\/:*?"<>|]/
                   if (val && ILLEGAL_FILENAME_RE.test(val)) {
-                    setFilenameError('Invalid characters: \\ / : * ? " < > |')
+                    setFilenameError(t('downloadOptions.invalidFilenameChars'))
                   } else {
                     setFilenameError(null)
                   }
@@ -132,7 +132,7 @@ export function DownloadOptions({
               <div className="flex items-center gap-2">
                 <Input
                   id="path"
-                  placeholder="C:\Users\Documents\Downloads"
+                  placeholder={t('downloadOptions.folderPlaceholder')}
                   value={path}
                   onChange={(e) => setPath(e.target.value)}
                   className="bg-background/80 border-border/50 text-foreground flex-1 h-12 focus:ring-2 focus:ring-primary/50 focus:border-primary/50 transition-all min-w-0 rounded-lg"

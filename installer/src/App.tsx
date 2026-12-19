@@ -1,0 +1,410 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { Loader2, Minus, X } from 'lucide-react'
+import { WelcomeScreen } from './screens/WelcomeScreen'
+import { WorkingScreen } from './screens/WorkingScreen'
+import { DoneScreen } from './screens/DoneScreen'
+import { ErrorScreen } from './screens/ErrorScreen'
+import { UpToDateScreen } from './screens/UpToDateScreen'
+import { UninstallConfirmScreen } from './screens/UninstallConfirmScreen'
+
+type Screen = 'loading' | 'welcome' | 'working' | 'done' | 'error' | 'upToDate' | 'uninstallConfirm'
+type RetryKind = 'state' | 'install' | 'update' | 'uninstall'
+
+interface StateInfo {
+  installed_version: string
+  latest_version: string
+  mode: 'install' | 'update' | 'uninstall' | 'up-to-date'
+  notes: string
+  auto_start: boolean
+  no_rounded: boolean
+}
+
+interface FlowOutcome {
+  success: boolean
+  launched: boolean
+  up_to_date: boolean
+  version?: string
+}
+
+interface Progress {
+  phase: string
+  percent: number
+  bytes_done: number
+  bytes_total: number
+}
+
+const initialProgress: Progress = {
+  phase: 'checking',
+  percent: 0,
+  bytes_done: 0,
+  bytes_total: 0,
+}
+
+export default function App() {
+  const { t, i18n } = useTranslation()
+  const [screen, setScreen] = useState<Screen>('loading')
+  const [state, setState] = useState<StateInfo | null>(null)
+  const [error, setError] = useState('')
+  const [logs, setLogs] = useState<string[]>([])
+  const [progress, setProgress] = useState<Progress>(initialProgress)
+  const [cancelling, setCancelling] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [createDesktop, setCreateDesktop] = useState(true)
+  const [launchAfter, setLaunchAfter] = useState(true)
+  const [deleteData, setDeleteData] = useState(false)
+  const [doneInfo, setDoneInfo] = useState<{ version: string; isUpdate: boolean }>({
+    version: '',
+    isUpdate: false,
+  })
+  const retryRef = useRef<RetryKind>('state')
+  const startUpdateRef = useRef<() => void>(() => {})
+
+  const closeWindow = useCallback(() => {
+    getCurrentWindow().close().catch(() => {})
+  }, [])
+
+  const handleOutcome = useCallback(
+    (outcome: FlowOutcome, isUpdateFlow: boolean) => {
+      if (outcome.launched) {
+        closeWindow()
+        return
+      }
+      if (outcome.up_to_date) {
+        setScreen('upToDate')
+        return
+      }
+      setDoneInfo({
+        version: outcome.version || state?.latest_version || '',
+        isUpdate: isUpdateFlow || state?.mode === 'update',
+      })
+      setScreen('done')
+    },
+    [closeWindow, state]
+  )
+
+  const fail = useCallback(
+    (err: unknown, kind: RetryKind) => {
+      const message = String(err)
+      if (message.toLowerCase().includes('cancelled')) {
+        setCancelling(false)
+        retryRef.current = 'state'
+        // Refresh state without using stale closures.
+        invoke<StateInfo>('get_state')
+          .then((info) => {
+            setState(info)
+            setScreen(info.mode === 'up-to-date' ? 'upToDate' : 'welcome')
+          })
+          .catch(() => {
+            setState((prev) => {
+              if (prev) setScreen(prev.mode === 'up-to-date' ? 'upToDate' : 'welcome')
+              return prev
+            })
+          })
+        return
+      }
+      retryRef.current = kind
+      setError(message)
+      setCancelling(false)
+      setScreen('error')
+    },
+    []
+  )
+
+  const startInstall = useCallback(async () => {
+    retryRef.current = 'install'
+    setLogs([])
+    setProgress(initialProgress)
+    setCancelling(false)
+    setScreen('working')
+    try {
+      const outcome = await invoke<FlowOutcome>('start_install', {
+        opts: {
+          create_desktop_shortcut: createDesktop,
+          launch_after: launchAfter,
+        },
+      })
+      handleOutcome(outcome, false)
+    } catch (err) {
+      fail(err, 'install')
+    }
+  }, [createDesktop, launchAfter, handleOutcome, fail])
+
+  const startUpdate = useCallback(async () => {
+    retryRef.current = 'update'
+    setLogs([])
+    setProgress(initialProgress)
+    setCancelling(false)
+    setScreen('working')
+    try {
+      const outcome = await invoke<FlowOutcome>('start_update')
+      handleOutcome(outcome, true)
+    } catch (err) {
+      fail(err, 'update')
+    }
+  }, [handleOutcome, fail])
+
+  startUpdateRef.current = startUpdate
+
+  const startUninstall = useCallback(async () => {
+    retryRef.current = 'uninstall'
+    setLogs([])
+    setProgress({ ...initialProgress, phase: 'uninstalling' })
+    setCancelling(false)
+    setScreen('working')
+    try {
+      await invoke<FlowOutcome>('start_uninstall', { opts: { delete_data: deleteData } })
+      closeWindow()
+    } catch (err) {
+      fail(err, 'uninstall')
+    }
+  }, [deleteData, closeWindow, fail])
+
+  const loadState = useCallback(async () => {
+    setScreen('loading')
+    setError('')
+    try {
+      const info = await invoke<StateInfo>('get_state')
+      setState(info)
+      if (info.mode === 'up-to-date') setScreen('upToDate')
+      else if (info.mode === 'uninstall') setScreen('uninstallConfirm')
+      else if (info.auto_start) setScreen('loading')
+      else setScreen('welcome')
+    } catch (err) {
+      retryRef.current = 'state'
+      setError(String(err))
+      setScreen('error')
+    }
+  }, [])
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      getCurrentWindow().show().catch(() => {})
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    const cleanup: Array<() => void> = []
+    const setup = async () => {
+      try {
+        const unlistenProgress = await listen<Progress>('progress', (event) => {
+          const payload = event.payload
+          setProgress((prev) => ({
+            phase: payload.phase || prev.phase,
+            percent: payload.percent ?? prev.percent,
+            bytes_done: payload.bytes_done ?? prev.bytes_done,
+            bytes_total: payload.bytes_total || prev.bytes_total,
+          }))
+        })
+        const unlistenLog = await listen<string>('log', (event) => {
+          setLogs((prev) => [...prev.slice(-299), event.payload])
+        })
+        if (!active) {
+          unlistenProgress()
+          unlistenLog()
+          return
+        }
+        cleanup.push(unlistenProgress, unlistenLog)
+      } catch (err) {
+        console.error('Failed to register listeners', err)
+      }
+    }
+    setup()
+    return () => {
+      active = false
+      cleanup.forEach((fn) => fn())
+    }
+  }, [])
+
+  useEffect(() => {
+    loadState()
+  }, [loadState])
+
+  // CLI --update launches straight into the update flow.
+  useEffect(() => {
+    if (screen === 'loading' && state?.auto_start) {
+      startUpdateRef.current()
+    }
+  }, [screen, state])
+
+  const handleCancel = useCallback(async () => {
+    setCancelling(true)
+    try {
+      await invoke('cancel')
+    } catch (err) {
+      console.error('Cancel failed', err)
+    }
+  }, [])
+
+  const handleLaunch = useCallback(async () => {
+    try {
+      await invoke('launch_app')
+    } catch (err) {
+      console.error('Launch failed', err)
+    }
+    closeWindow()
+  }, [closeWindow])
+
+  const handleRetry = useCallback(() => {
+    const kind = retryRef.current
+    if (kind === 'install') startInstall()
+    else if (kind === 'update') startUpdate()
+    else if (kind === 'uninstall') startUninstall()
+    else loadState()
+  }, [startInstall, startUpdate, startUninstall, loadState])
+
+  const handleCopyLog = useCallback(async () => {
+    let lines = logs
+    if (lines.length === 0) {
+      try {
+        lines = await invoke<string[]>('get_logs')
+      } catch {
+        lines = []
+      }
+    }
+    const text = [...lines, error ? `\n${error}` : ''].join('\n').trim()
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      const textarea = document.createElement('textarea')
+      textarea.value = text
+      document.body.appendChild(textarea)
+      textarea.select()
+      document.execCommand('copy')
+      textarea.remove()
+    }
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }, [logs, error])
+
+  const handleUninstallCancel = useCallback(() => {
+    if (state?.mode === 'uninstall') closeWindow()
+    else setScreen(state?.mode === 'up-to-date' ? 'upToDate' : 'welcome')
+  }, [state, closeWindow])
+
+  const noRounded = state?.no_rounded ?? false
+
+  return (
+    <div className={`app-shell ${noRounded ? 'no-rounded' : ''}`}>
+      <header
+        data-tauri-drag-region
+        className="drag-region flex h-10 shrink-0 items-center justify-between border-b border-white/[0.05] bg-white/[0.015] px-3.5"
+      >
+        <div className="flex items-center gap-2" data-tauri-drag-region>
+          <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-accent">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#030304" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z" />
+            </svg>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-[13px] font-bold tracking-tight text-white">Velox</span>
+            <span className="text-[9px] font-semibold uppercase tracking-[0.18em] text-primary/80">Setup</span>
+          </div>
+        </div>
+
+        <div className="no-drag flex items-center gap-1.5">
+          <select
+            aria-label={t('header.language')}
+            value={i18n.language.startsWith('es') ? 'es' : 'en'}
+            onChange={(e) => i18n.changeLanguage(e.target.value)}
+            className="h-6 cursor-pointer appearance-none rounded-md border border-white/[0.07] bg-black/40 px-2 text-[10px] font-medium text-muted-foreground outline-none transition-colors hover:border-white/[0.15] hover:text-white focus:border-primary/40"
+          >
+            <option value="en">English</option>
+            <option value="es">Español</option>
+          </select>
+          <button
+            onClick={() => getCurrentWindow().minimize().catch(() => {})}
+            className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-white"
+            aria-label="Minimize"
+          >
+            <Minus className="h-3 w-3" />
+          </button>
+          <button
+            onClick={closeWindow}
+            className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/80 hover:text-white"
+            aria-label="Close"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </div>
+      </header>
+
+      <main className="relative min-h-0 flex-1 overflow-hidden">
+        {screen === 'loading' && (
+          <div className="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground">
+            <Loader2 className="h-5 w-5 animate-spin text-primary" />
+            <span className="text-[11px]">{t('common.loading')}</span>
+          </div>
+        )}
+
+        {screen === 'welcome' && state && (
+          <WelcomeScreen
+            mode={state.mode === 'update' ? 'update' : 'install'}
+            version={state.latest_version}
+            createDesktop={createDesktop}
+            launchAfter={launchAfter}
+            onChangeCreateDesktop={setCreateDesktop}
+            onChangeLaunchAfter={setLaunchAfter}
+            onInstall={startInstall}
+          />
+        )}
+
+        {screen === 'working' && (
+          <WorkingScreen
+            phase={progress.phase}
+            percent={progress.percent}
+            bytesDone={progress.bytes_done}
+            bytesTotal={progress.bytes_total}
+            cancelling={cancelling}
+            onCancel={handleCancel}
+          />
+        )}
+
+        {screen === 'done' && (
+          <DoneScreen
+            version={doneInfo.version}
+            isUpdate={doneInfo.isUpdate}
+            onOpen={handleLaunch}
+            onClose={closeWindow}
+          />
+        )}
+
+        {screen === 'error' && (
+          <ErrorScreen
+            message={error}
+            logs={logs}
+            copied={copied}
+            onRetry={handleRetry}
+            onCopyLog={handleCopyLog}
+            onClose={closeWindow}
+          />
+        )}
+
+        {screen === 'upToDate' && state && (
+          <UpToDateScreen
+            version={state.installed_version || state.latest_version}
+            onOpen={handleLaunch}
+            onUninstall={() => {
+              setDeleteData(false)
+              setScreen('uninstallConfirm')
+            }}
+          />
+        )}
+
+        {screen === 'uninstallConfirm' && (
+          <UninstallConfirmScreen
+            deleteData={deleteData}
+            onChangeDeleteData={setDeleteData}
+            onConfirm={startUninstall}
+            onCancel={handleUninstallCancel}
+          />
+        )}
+      </main>
+    </div>
+  )
+}

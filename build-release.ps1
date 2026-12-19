@@ -1,8 +1,7 @@
 #!/usr/bin/env pwsh
 <#
 .SYNOPSIS
-    Builds Velox V2 for release: Tauri app (installers) + Chrome/Firefox extensions.
-    Packages everything into a release folder ready for GitHub.
+    Builds Velox V2 for release: installer, Tauri app, tar.zst package and browser extensions.
     Run from repo root: .\build-release.ps1
 #>
 
@@ -12,6 +11,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$repoRoot = $PSScriptRoot
+$releaseDir = Join-Path $repoRoot "release"
+$distDir = Join-Path $repoRoot "dist"
 
 function Write-Step($msg) {
     Write-Host "`n========== $msg ==========" -ForegroundColor Cyan
@@ -21,79 +23,55 @@ function Write-OK($msg) {
     Write-Host "  [OK] $msg" -ForegroundColor Green
 }
 
-$repoRoot = "D:\Proyectos\Velox V2"
-$releaseDir = "$repoRoot\release"
-
-# Clean release dir
 if (Test-Path $releaseDir) { Remove-Item -Recurse -Force $releaseDir }
 New-Item -ItemType Directory -Path $releaseDir -Force | Out-Null
-New-Item -ItemType Directory -Path "$releaseDir\extensions" -Force | Out-Null
-New-Item -ItemType Directory -Path "$releaseDir\extensions\chrome" -Force | Out-Null
-New-Item -ItemType Directory -Path "$releaseDir\extensions\firefox" -Force | Out-Null
-New-Item -ItemType Directory -Path "$releaseDir\installers" -Force | Out-Null
+
+$tauriConf = Get-Content (Join-Path $repoRoot "app\src-tauri\tauri.conf.json") -Raw | ConvertFrom-Json
+$version = $tauriConf.version
+$tag = "v$version"
 
 # ---- 1. Chrome Extension ----
 if (-not $SkipExtensions) {
     Write-Step "Building Chrome Extension"
-    Set-Location "$repoRoot\extension-v2"
+    Set-Location (Join-Path $repoRoot "extension-v2")
     npm run build
-    Copy-Item -Recurse -Force "$repoRoot\extension-v2\dist_chrome\*" "$releaseDir\extensions\chrome\"
+    Compress-Archive -Path (Join-Path $repoRoot "extension-v2\dist_chrome\*") -DestinationPath (Join-Path $releaseDir "chrome-extension.zip") -Force
     Write-OK "Chrome extension packaged"
 }
 
 # ---- 2. Firefox Extension ----
 if (-not $SkipExtensions) {
     Write-Step "Building Firefox Extension"
-    Set-Location "$repoRoot\extension-v2"
+    Set-Location (Join-Path $repoRoot "extension-v2")
     npm run build:firefox
-    Copy-Item -Recurse -Force "$repoRoot\extension-v2\dist_firefox\*" "$releaseDir\extensions\firefox\"
+    Compress-Archive -Path (Join-Path $repoRoot "extension-v2\dist_firefox\*") -DestinationPath (Join-Path $releaseDir "firefox-extension.zip") -Force
     Write-OK "Firefox extension packaged"
 }
 
-# ---- 3. Tauri App (installers) ----
 if (-not $SkipTauri) {
-    Write-Step "Building Tauri App (Frontend + Rust + Installers)"
-    Set-Location "$repoRoot\app"
-    npm run tauri build
+    Write-Step "Building Installer"
+    Set-Location (Join-Path $repoRoot "installer")
+    if (-not (Test-Path "node_modules")) { npm install }
+    npx tauri build --no-bundle
 
-    $nsisFile = Get-ChildItem "$repoRoot\app\src-tauri\target\release\bundle\nsis\*.exe" | Select-Object -First 1
-    $msiFile  = Get-ChildItem "$repoRoot\app\src-tauri\target\release\bundle\msi\*.msi"  | Select-Object -First 1
+    Write-Step "Building Desktop App"
+    Set-Location (Join-Path $repoRoot "app")
+    if (-not (Test-Path "node_modules")) { npm install }
+    npx tauri build --no-bundle
 
-    if ($nsisFile) {
-        Copy-Item -Force $nsisFile.FullName "$releaseDir\installers\"
-        Write-OK "NSIS installer: $($nsisFile.Name)"
-    } else {
-        Write-Host "  [!] NSIS installer not found" -ForegroundColor Yellow
-    }
-
-    if ($msiFile) {
-        Copy-Item -Force $msiFile.FullName "$releaseDir\installers\"
-        Write-OK "MSI installer: $($msiFile.Name)"
-    } else {
-        Write-Host "  [!] MSI installer not found" -ForegroundColor Yellow
-    }
+    Write-Step "Packaging release artifacts"
+    Set-Location $repoRoot
+    if (Test-Path $distDir) { Remove-Item -Recurse -Force $distDir }
+    $asset = "windows-x64"
+    if ($IsLinux) { $asset = "linux-x64" }
+    node scripts/package.mjs $asset $tag
+    Copy-Item -Force (Join-Path $distDir "*") $releaseDir
+    Write-OK "Package and setup binary copied to release/"
 }
 
-# ---- 4. Native messaging host config (for reference) ----
-Write-Step "Adding native messaging reference"
-$nmHostPath = "$repoRoot\extension-v2\native-messaging-host.json"
-if (Test-Path $nmHostPath) {
-    Copy-Item -Force $nmHostPath "$releaseDir\"
-    Write-OK "native-messaging-host.json copied (dev reference)"
-}
-
-# ---- 5. Release summary ----
 Write-Step "Release Build Complete"
 Write-Host "`nRelease folder: $releaseDir" -ForegroundColor Yellow
-Write-Host "`nInstallers:" -ForegroundColor White
-Get-ChildItem "$releaseDir\installers\" | ForEach-Object { Write-Host "  $($_.Name)  ---  $($_.Length / 1MB).ToString('0.00') MB" -ForegroundColor White }
-Write-Host "`nExtensions:" -ForegroundColor White
-Write-Host "  Chrome: $releaseDir\extensions\chrome\" -ForegroundColor White
-Write-Host "  Firefox: $releaseDir\extensions\firefox\" -ForegroundColor White
-
-Write-Host "`nGitHub Release steps:" -ForegroundColor Yellow
-Write-Host "  1. Test installer on clean Windows" -ForegroundColor White
-Write-Host "  2. Run installed app once (auto-registers native messaging host)" -ForegroundColor White
-Write-Host "  3. Load extensions\chrome\ in Chrome (unpacked)" -ForegroundColor White
-Write-Host "  4. Zip extensions\firefox\ for Firefox Add-ons" -ForegroundColor White
-Write-Host "  5. Upload installers + zips to GitHub Releases" -ForegroundColor White
+Get-ChildItem $releaseDir | ForEach-Object {
+    Write-Host ("  {0}  ({1:N2} MB)" -f $_.Name, ($_.Length / 1MB)) -ForegroundColor White
+}
+Write-Host "`nPublish with a git tag (v$version). GitHub Actions builds both platforms, generates and signs manifest.json, and creates the release." -ForegroundColor Yellow

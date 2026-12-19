@@ -114,11 +114,11 @@ export function LinkExpiredModal({
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground leading-relaxed mb-2">
-                    Abre la pagina de origen en el navegador. La extension capturara el nuevo enlace y reanudara la descarga automaticamente.
+                    {t('linkExpired.autoRecoverDesc')}
                   </p>
                   <div className="flex items-center gap-1.5 text-[10px] font-mono text-muted-foreground bg-background/50 px-2 py-1 rounded border border-border/30 min-w-0 max-w-full overflow-hidden">
                     <ExternalLink className="h-3 w-3 shrink-0 text-primary/70" />
-                    <span className="truncate">Pagina de origen: {referrer}</span>
+                    <span className="truncate">{t('linkExpired.sourcePage', { url: referrer })}</span>
                   </div>
                 </div>
               </div>
@@ -133,7 +133,7 @@ export function LinkExpiredModal({
           )}
 
           {/* Divider */}
-          {referrer && <div className="flex items-center gap-3"><div className="flex-1 h-px bg-border/30" /><span className="text-[10px] text-muted-foreground uppercase tracking-wider">o</span><div className="flex-1 h-px bg-border/30" /></div>}
+          {referrer && <div className="flex items-center gap-3"><div className="flex-1 h-px bg-border/30" /><span className="text-[10px] text-muted-foreground uppercase tracking-wider">{t('linkExpired.or')}</span><div className="flex-1 h-px bg-border/30" /></div>}
 
           {/* Option 2: Manual URL paste */}
           <div className="space-y-2.5">

@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod download;
+mod native_host;
+mod updater;
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -11,17 +13,15 @@ use serde::{Deserialize, Serialize};
 use std::io::BufReader;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::thread;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri::window::{ProgressBarState, ProgressBarStatus};
 use tauri_plugin_dialog::DialogExt;
-use tauri_plugin_updater::UpdaterExt;
 use tokio::sync::RwLock;
 use tokio::time::{interval, Duration as TokioDuration};
-use reqwest::header::USER_AGENT;
 use std::io::BufRead;
 
 // Download state (legacy compatibility)
@@ -93,6 +93,8 @@ pub struct AppConfig {
     blocked_domains: Vec<String>,
     #[serde(default)]
     proxies: Vec<String>,
+    #[serde(default)]
+    apply_updates_on_close: bool,
 }
 
 impl Default for AppConfig {
@@ -103,13 +105,13 @@ impl Default for AppConfig {
             .into_owned();
 
         Self {
-            selected_preset: "Unlimited".to_string(),
+            selected_preset: "unlimited".to_string(),
             speed_presets: {
                 let mut map = std::collections::HashMap::new();
-                map.insert("Unlimited".to_string(), 0u64);
-                map.insert("Low".to_string(), 100 * 1024);
-                map.insert("Medium".to_string(), 500 * 1024);
-                map.insert("High".to_string(), 1500 * 1024);
+                map.insert("slow".to_string(), 1u64);
+                map.insert("medium".to_string(), 2u64);
+                map.insert("fast".to_string(), 5u64);
+                map.insert("unlimited".to_string(), 0u64);
                 map
             },
             default_download_folder: default_folder,
@@ -117,6 +119,7 @@ impl Default for AppConfig {
             queues: Vec::new(),
             blocked_domains: Vec::new(),
             proxies: Vec::new(),
+            apply_updates_on_close: false,
         }
     }
 }
@@ -126,8 +129,20 @@ pub struct AppState {
     pub app_handle: Mutex<Option<AppHandle>>,
     pub download_engine: tokio::sync::Mutex<Option<Arc<RwLock<Option<DownloadEngine>>>>>,
     pub config: Mutex<AppConfig>,
-    pub active_tunnels: Mutex<Vec<TcpStream>>,
+    pub active_tunnels: Mutex<std::collections::HashMap<u64, TcpStream>>,
     pub launched_by_browser: AtomicBool,
+    /// Downloads received from the browser extension that the frontend has not
+    /// consumed yet (e.g. app cold-started from the browser before webview mounted).
+    pub pending_downloads: Mutex<Vec<PendingDownload>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PendingDownload {
+    pub url: String,
+    pub filename: Option<String>,
+    pub size: u64,
+    pub referrer: String,
+    pub cookies: String,
 }
 
 fn load_config() -> AppConfig {
@@ -151,8 +166,9 @@ impl Default for AppState {
             app_handle: Mutex::new(None),
             download_engine: tokio::sync::Mutex::new(None),
             config: Mutex::new(load_config()),
-            active_tunnels: Mutex::new(Vec::new()),
+            active_tunnels: Mutex::new(std::collections::HashMap::new()),
             launched_by_browser: AtomicBool::new(false),
+            pending_downloads: Mutex::new(Vec::new()),
         }
     }
 }
@@ -183,8 +199,8 @@ fn broadcast_to_extension(state: &AppState, response: &TunnelResponse) {
     let mut tunnels = state.active_tunnels.lock().unwrap();
     if let Ok(json_str) = serde_json::to_string(response) {
         let json_line = format!("{}\n", json_str);
-        tunnels.retain_mut(|stream| {
-            if let Err(_) = stream.write_all(json_line.as_bytes()) {
+        tunnels.retain(|_, stream| {
+            if stream.write_all(json_line.as_bytes()).is_err() {
                 false // Connection failed, remove it
             } else {
                 let _ = stream.flush();
@@ -644,6 +660,7 @@ async fn get_config(state: State<'_, Arc<AppState>>) -> Result<serde_json::Value
             "queues": config.queues,
             "blockedDomains": config.blocked_domains,
             "proxies": config.proxies,
+            "applyUpdatesOnClose": config.apply_updates_on_close,
         }
     }))
 }
@@ -655,6 +672,18 @@ async fn update_config(state: State<'_, Arc<AppState>>, key: String, value: serd
         "selectedPreset" => if let Some(s) = value.as_str() { config.selected_preset = s.to_string(); },
         "defaultDownloadFolder" => if let Some(s) = value.as_str() { config.default_download_folder = s.to_string(); },
         "defaultConnections" => if let Some(n) = value.as_u64() { config.default_connections = n as usize; },
+        "applyUpdatesOnClose" => if let Some(b) = value.as_bool() { config.apply_updates_on_close = b; },
+        "speedPresets" => {
+            if let Some(obj) = value.as_object() {
+                let mut map = std::collections::HashMap::new();
+                for (k, v) in obj {
+                    if let Some(n) = v.as_u64() {
+                        map.insert(k.clone(), n);
+                    }
+                }
+                config.speed_presets = map;
+            }
+        },
         _ => return Err(format!("Unknown config key: {}", key)),
     }
     
@@ -751,59 +780,22 @@ async fn update_task_url(id: String, new_url: String, state: State<'_, Arc<AppSt
 }
 
 #[tauri::command]
-async fn check_for_updates() -> Result<serde_json::Value, String> {
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .map_err(|e| e.to_string())?;
-
-    let url = "https://api.github.com/repos/esponjosin/velox-downloader/releases/latest";
-    
-    let response = client
-        .get(url)
-        .header(USER_AGENT, "VeloxDownloader/2.0")
-        .send()
-        .await
-        .map_err(|e| format!("Failed to reach update server: {}", e))?;
-
-    if !response.status().is_success() {
-        return Err(format!("Server returned error status {}", response.status()));
-    }
-
-    let release_info: serde_json::Value = response.json().await.map_err(|e| e.to_string())?;
-    
-    let latest_version = release_info.get("tag_name")
-        .and_then(|v| v.as_str())
-        .unwrap_or("0.0.0")
-        .trim_start_matches('v')
-        .to_string();
-
-    let current_version = env!("CARGO_PKG_VERSION");
-
-    let is_newer = is_version_newer(&latest_version, current_version);
-
-    Ok(serde_json::json!({
-        "currentVersion": current_version,
-        "latestVersion": latest_version,
-        "isNewer": is_newer,
-        "releaseName": release_info.get("name").and_then(|v| v.as_str()).unwrap_or(""),
-        "releaseNotes": release_info.get("body").and_then(|v| v.as_str()).unwrap_or(""),
-        "htmlUrl": release_info.get("html_url").and_then(|v| v.as_str()).unwrap_or(""),
-    }))
-}
-
-#[tauri::command]
-async fn download_and_install_update(handle: AppHandle) -> Result<serde_json::Value, String> {
-    match handle.updater().map_err(|e| e.to_string())?.check().await {
-        Ok(Some(update)) => {
-            match update.download_and_install(|_, _| {}, || {}).await {
-                Ok(()) => Ok(serde_json::json!({"status": "updated"})),
-                Err(e) => Err(format!("Failed to install update: {}", e)),
-            }
+async fn take_pending_downloads(
+    handle: AppHandle,
+    state: State<'_, Arc<AppState>>,
+) -> Result<Vec<PendingDownload>, String> {
+    let pending = {
+        let mut queue = state.pending_downloads.lock().unwrap();
+        std::mem::take(&mut *queue)
+    };
+    if !pending.is_empty() {
+        if let Some(window) = handle.get_webview_window("main") {
+            let _ = window.show();
+            let _ = window.unminimize();
+            let _ = window.set_focus();
         }
-        Ok(None) => Ok(serde_json::json!({"status": "up_to_date"})),
-        Err(e) => Err(format!("Failed to check for updates: {}", e)),
     }
+    Ok(pending)
 }
 
 #[tauri::command]
@@ -836,19 +828,6 @@ async fn clear_taskbar_progress(state: State<'_, Arc<AppState>>) -> Result<(), S
             progress: Some(0),
         })
         .map_err(|e| e.to_string())
-}
-
-fn is_version_newer(latest: &str, current: &str) -> bool {
-    let latest_parts: Vec<u32> = latest.split('.').filter_map(|s| s.parse().ok()).collect();
-    let current_parts: Vec<u32> = current.split('.').filter_map(|s| s.parse().ok()).collect();
-    
-    for i in 0..std::cmp::max(latest_parts.len(), current_parts.len()) {
-        let l_val = latest_parts.get(i).cloned().unwrap_or(0);
-        let c_val = current_parts.get(i).cloned().unwrap_or(0);
-        if l_val > c_val { return true; }
-        if l_val < c_val { return false; }
-    }
-    false
 }
 
 // ========== OPEN URL IN BROWSER ==========
@@ -950,7 +929,18 @@ async fn process_native_message_async(
                     .unwrap_or("")
                     .to_string();
 
-                // Focus/Show main window when a new download is pending!
+                // Queue the pending download first: the webview may not be ready yet
+                // when the app is cold-started by the browser (native message arrives
+                // before Tauri setup / before the frontend registers its listener).
+                state.pending_downloads.lock().unwrap().push(PendingDownload {
+                    url: url.to_string(),
+                    filename: filename.clone(),
+                    size,
+                    referrer: referrer.clone(),
+                    cookies: cookies.clone(),
+                });
+
+                // Wake up the frontend if it is already running and show the window.
                 if let Some(handle) = state.app_handle.lock().unwrap().clone() {
                     for window in handle.webview_windows().values() {
                         let _ = window.show();
@@ -1005,6 +995,7 @@ async fn process_native_message_async(
 // ========== TCP SERVER ==========
 
 const TCP_PORT: u16 = 36777;
+static NEXT_TUNNEL_ID: AtomicU64 = AtomicU64::new(1);
 
 fn start_tcp_server(state: Arc<AppState>) {
     let listener = match TcpListener::bind(format!("127.0.0.1:{}", TCP_PORT)) {
@@ -1017,13 +1008,14 @@ fn start_tcp_server(state: Arc<AppState>) {
     for stream in listener.incoming() {
         if let Ok(mut stream) = stream {
             let state_clone = state.clone();
-            
+            let tunnel_id = NEXT_TUNNEL_ID.fetch_add(1, Ordering::Relaxed);
+
             // Register this tunnel stream for spontaneous broadcast notifications
             if let Ok(stream_clone) = stream.try_clone() {
                 let mut tunnels = state_clone.active_tunnels.lock().unwrap();
-                tunnels.push(stream_clone);
+                tunnels.insert(tunnel_id, stream_clone);
             }
-            
+
             tauri::async_runtime::spawn(async move {
                 let mut reader = BufReader::new(&mut stream);
                 let mut line = String::new();
@@ -1044,6 +1036,9 @@ fn start_tcp_server(state: Arc<AppState>) {
                     }
                     line.clear();
                 }
+
+                // Connection closed: remove the tunnel clone to avoid leaking sockets
+                state_clone.active_tunnels.lock().unwrap().remove(&tunnel_id);
             });
         }
     }
@@ -1094,84 +1089,17 @@ fn run_as_proxy(mut stream: TcpStream) {
 
 // ========== NATIVE MESSAGING HOST AUTO-REGISTRATION ==========
 // V2 extension ID is deterministic (derived from manifest.json key)
-const V2_EXTENSION_ID: &str = "cbfpdonghfmphhkgekffddlkglkkgjen";
-
-fn get_native_host_json() -> String {
-    let current_exe = match std::env::current_exe() {
-        Ok(p) => p,
-        Err(_) => return String::new(),
-    };
-    let current_exe_str = current_exe.to_string_lossy().replace("\\", "\\\\");
-
-    format!(
-        r#"{{
-  "name": "com.velox.downloader",
-  "description": "VeloxDownloader Native Messaging Host",
-  "path": "{}",
-  "type": "stdio",
-  "allowed_origins": [
-    "chrome-extension://denchmdangcaaghjoffnpincbhbfgjmk/",
-    "chrome-extension://{}/"
-  ],
-  "allowed_extensions": [
-    "veloxdownloader@esponjosin",
-    "velox@downloader"
-  ]
-}}"#,
-        current_exe_str, V2_EXTENSION_ID
-    )
-}
+const V2_EXTENSION_ID: &str = "cbfpdonghfmphhkgeffddlkglkkgjen";
 
 fn register_native_messaging_host() -> std::io::Result<()> {
-    let config_dir = match dirs::config_dir() {
-        Some(d) => d,
-        None => return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "AppData/Config folder not found")),
-    };
-    let app_dir = config_dir.join("velox-downloader");
-    std::fs::create_dir_all(&app_dir)?;
-    let json_path = app_dir.join("com.velox.downloader-host.json");
-
-    let json_content = get_native_host_json();
-    if json_content.is_empty() {
-        return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "Could not determine executable path"));
-    }
-
-    std::fs::write(&json_path, json_content)?;
-    let json_path_str = json_path.to_string_lossy().to_string();
-
-    // Write Registry Keys for Chrome, Firefox, Edge
-    write_registry_keys(&json_path_str);
-
-    log::info!("Registered native messaging host at {}", json_path_str);
-    Ok(())
-}
-
-fn write_registry_keys(json_path: &str) {
-    for browser in &["Google\\Chrome", "Mozilla", "Microsoft\\Edge"] {
-        let _ = std::process::Command::new("reg")
-            .args(&[
-                "add",
-                &format!("HKCU\\Software\\{}\\NativeMessagingHosts\\com.velox.downloader", browser),
-                "/ve",
-                "/d",
-                json_path,
-                "/f"
-            ])
-            .output();
-    }
+    crate::native_host::register_current_exe()
 }
 
 fn unregister_native_messaging_host() {
-    for browser in &["Google\\Chrome", "Mozilla", "Microsoft\\Edge"] {
-        let _ = std::process::Command::new("reg")
-            .args(&[
-                "delete",
-                &format!("HKCU\\Software\\{}\\NativeMessagingHosts\\com.velox.downloader", browser),
-                "/f"
-            ])
-            .output();
+    match crate::native_host::unregister() {
+        Ok(()) => println!("Native messaging host unregistered."),
+        Err(e) => eprintln!("Failed to unregister native messaging host: {}", e),
     }
-    println!("Native messaging host unregistered from Chrome, Firefox, and Edge.");
 }
 
 fn launch_cli_commands(args: &[String]) -> bool {
@@ -1194,32 +1122,39 @@ fn launch_cli_commands(args: &[String]) -> bool {
     }
 
     if args.iter().any(|a| a == "--check-native-host") {
-        let config_dir = dirs::config_dir().unwrap_or_else(|| std::path::PathBuf::from("."));
-        let json_path = config_dir.join("velox-downloader").join("com.velox.downloader-host.json");
-        println!("Manifest path: {}", json_path.display());
-        println!("Manifest exists: {}", json_path.exists());
-        if json_path.exists() {
-            if let Ok(content) = std::fs::read_to_string(&json_path) {
-                println!("Manifest content:\n{}", content);
-            }
-        }
-        // Check registry
-        for browser in &["Google\\Chrome", "Mozilla", "Microsoft\\Edge"] {
-            let output = std::process::Command::new("reg")
-                .args(&["query", &format!("HKCU\\Software\\{}\\NativeMessagingHosts\\com.velox.downloader", browser), "/ve"])
-                .output();
-            match output {
-                Ok(o) if o.status.success() => {
-                    let stdout = String::from_utf8_lossy(&o.stdout);
-                    println!("Registry {}: {}", browser, stdout.trim());
-                }
-                _ => println!("Registry {}: NOT REGISTERED", browser),
-            }
-        }
+        print!("{}", crate::native_host::check_status());
         return true;
     }
 
     false
+}
+
+
+#[cfg(target_os = "windows")]
+fn configure_webview2() {
+    let args = [
+        // 1. Apagar motor de audio y medios (no rompe animaciones CSS)
+        "--mute-audio",
+        "--disable-audio-output",
+        "--disable-audio-input",
+        "--autoplay-policy=document-user-activation-required",
+
+        // 2. Desactivar telemetría, PDF, SmartScreen y servicios de Edge
+        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,MediaSessionService,HardwareMediaKeyHandling,AudioServiceOutOfProcess",
+        "--disable-background-networking",
+        "--disable-component-update",
+        "--disable-domain-reliability",
+        "--disable-sync",
+        "--no-pings",
+
+        // 3. Reducir procesos en segundo plano y uso de caché en disco
+        "--disable-backgrounding-occluded-windows",
+        "--disable-renderer-backgrounding",
+        "--disk-cache-size=10485760", // Limita caché de red en disco a 10 MB
+        "--js-flags=--max-old-space-size=32 --optimize-for-size",
+    ].join(" ");
+
+    std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", args);
 }
 
 // ========== MAIN ENTRY POINT ==========
@@ -1267,12 +1202,15 @@ fn main() {
     let tcp_state = app_state.clone();
     thread::spawn(move || { start_tcp_server(tcp_state); });
 
+    #[cfg(target_os = "windows")]
+    configure_webview2();
+
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updater::UpdateManager::default())
         .setup(|app| {
             let state = app.state::<Arc<AppState>>();
             *state.app_handle.lock().unwrap() = Some(app.handle().clone());
@@ -1281,17 +1219,15 @@ fn main() {
 
             let showhide = tauri::menu::MenuItemBuilder::with_id("showhide", "Ocultar")
                 .build(app)?;
-            let open_item = tauri::menu::MenuItemBuilder::with_id("open", "Abrir Velox")
-                .build(app)?;
             let settings_item = tauri::menu::MenuItemBuilder::with_id("settings", "Configuración")
                 .build(app)?;
-            let check_updates_item = tauri::menu::MenuItemBuilder::with_id("check_updates", "Buscar actualizaciones")
-                .build(app)?;
+            let check_updates_item =
+                tauri::menu::MenuItemBuilder::with_id("check_updates", "Buscar actualizaciones")
+                    .build(app)?;
             let quit_item = tauri::menu::MenuItemBuilder::with_id("quit", "Salir")
                 .build(app)?;
             let tray_menu = tauri::menu::MenuBuilder::new(app)
                 .item(&showhide)
-                .item(&open_item)
                 .item(&settings_item)
                 .item(&check_updates_item)
                 .separator()
@@ -1299,7 +1235,6 @@ fn main() {
                 .build()?;
 
             let showhide_tray = showhide.clone();
-            let _app_handle_for_tray = app.handle().clone();
             let _tray = tauri::tray::TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
                 .tooltip("Velox Downloader")
@@ -1321,14 +1256,6 @@ fn main() {
                                 }
                             }
                         }
-                        "open" => {
-                            if let Some(window) = app_handle.get_webview_window("main") {
-                                let _ = window.show();
-                                let _ = window.unminimize();
-                                let _ = window.set_focus();
-                                let _ = app_handle.emit("tray-open-main", ());
-                            }
-                        }
                         "settings" => {
                             if let Some(window) = app_handle.get_webview_window("main") {
                                 let _ = window.show();
@@ -1338,10 +1265,40 @@ fn main() {
                             }
                         }
                         "check_updates" => {
-                            let _ = app_handle.emit("tray-check-updates", ());
+                            let handle = app_handle.clone();
+                            tauri::async_runtime::spawn(async move {
+                                let _ = crate::updater::check_and_download(handle, true).await;
+                            });
                         }
                         "quit" => {
+                            let apply_on_close = {
+                                let state = app_handle.state::<Arc<AppState>>();
+                                let config = state.config.lock().unwrap();
+                                config.apply_updates_on_close
+                            };
+                            if apply_on_close && crate::updater::is_update_ready(app_handle) {
+                                if let Err(e) = crate::updater::spawn_update_installer() {
+                                    log::error!("Could not apply update on close: {}", e);
+                                }
+                            }
                             app_handle.exit(0);
+                        }
+                        _ => {}
+                    }
+                })
+                .on_tray_icon_event(move |_tray_icon, event| {
+                    match event {
+                        tauri::tray::TrayIconEvent::DoubleClick { .. } => {
+                            if let Some(window) = _tray_icon.app_handle().get_webview_window("main") {
+                                let is_visible = window.is_visible().unwrap_or(false);
+                                if is_visible {
+                                    let _ = window.hide();
+                                } else {
+                                    let _ = window.show();
+                                    let _ = window.unminimize();
+                                    let _ = window.set_focus();
+                                }
+                            }
                         }
                         _ => {}
                     }
@@ -1368,6 +1325,18 @@ fn main() {
 
             let state_clone = app.state::<Arc<AppState>>().inner().clone();
             let app_handle = app.handle().clone();
+
+            // ---------- Background updater (startup + every 6 hours) ----------
+            let updater_handle = app_handle.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = crate::updater::check_and_download(updater_handle.clone(), false).await;
+                let mut update_interval = interval(TokioDuration::from_secs(6 * 60 * 60));
+                update_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                loop {
+                    update_interval.tick().await;
+                    let _ = crate::updater::check_and_download(updater_handle.clone(), false).await;
+                }
+            });
 
             // Clone handles for the taskbar monitor before they are moved into the engine init spawn
             let monitor_app_handle = app_handle.clone();
@@ -1472,8 +1441,10 @@ fn main() {
             update_blocked_domains,
             reject_pending_download,
             update_task_url,
-            check_for_updates,
-            download_and_install_update,
+            updater::check_for_updates,
+            updater::get_update_status,
+            updater::apply_update,
+            take_pending_downloads,
             set_taskbar_progress,
             clear_taskbar_progress,
             register_native_host,

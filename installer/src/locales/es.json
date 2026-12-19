@@ -1,0 +1,62 @@
+{
+  "header": {
+    "language": "Idioma"
+  },
+  "welcome": {
+    "title": "Bienvenido a Velox Downloader",
+    "updateTitle": "Actualizar Velox Downloader",
+    "subtitle": "La versión {{version}} está lista para instalarse",
+    "updateSubtitle": "La versión {{version}} está disponible para instalarse",
+    "desktopShortcut": "Crear acceso directo en el escritorio",
+    "launchAfter": "Abrir al terminar",
+    "install": "Instalar",
+    "update": "Actualizar"
+  },
+  "working": {
+    "cancel": "Cancelar",
+    "cancelling": "Cancelando...",
+    "bytes": "{{done}} / {{total}}"
+  },
+  "phases": {
+    "checking": "Buscando la última versión...",
+    "downloading": "Descargando...",
+    "verifying": "Verificando descarga...",
+    "installing": "Instalando...",
+    "integrating": "Integrando con el sistema...",
+    "uninstalling": "Desinstalando..."
+  },
+  "done": {
+    "title": "Instalación completa",
+    "subtitle": "Velox Downloader {{version}} está listo para usarse.",
+    "updateTitle": "Actualización completa",
+    "updateSubtitle": "Velox Downloader se actualizó a la versión {{version}}.",
+    "open": "Abrir",
+    "close": "Cerrar"
+  },
+  "error": {
+    "title": "Algo salió mal",
+    "subtitle": "No se pudo completar la operación.",
+    "details": "Detalles técnicos",
+    "copyLog": "Copiar registro",
+    "copied": "¡Copiado!",
+    "retry": "Reintentar",
+    "close": "Cerrar"
+  },
+  "upToDate": {
+    "title": "Ya tenés la última versión",
+    "subtitle": "Velox Downloader {{version}} está instalado.",
+    "open": "Abrir",
+    "uninstall": "Desinstalar"
+  },
+  "uninstallConfirm": {
+    "title": "Desinstalar Velox Downloader",
+    "subtitle": "La aplicación se eliminará de esta computadora.",
+    "deleteData": "Borrar también configuración y datos",
+    "keepDataHint": "Los ajustes, checkpoints y archivos descargados se conservan por defecto.",
+    "confirm": "Desinstalar",
+    "cancel": "Cancelar"
+  },
+  "common": {
+    "loading": "Comprobando instalación..."
+  }
+}

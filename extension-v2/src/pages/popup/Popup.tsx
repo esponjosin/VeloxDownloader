@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import logo from '@assets/img/logo.png';
+import { useI18n } from '@src/useI18n';
 
 // Design System — matches Velox V2 desktop app
 const C = {
@@ -47,7 +48,7 @@ interface DetectedMediaItem {
 }
 
 // Loading state
-function LoadingState() {
+function LoadingState({ label }: { label: string }) {
   return (
     <div style={S.loadingRoot}>
       <style>{animStyles}</style>
@@ -57,7 +58,7 @@ function LoadingState() {
             <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
           </svg>
         </div>
-        <div style={{ color: C.textSecondary, fontSize: 12, fontWeight: 500 }}>Conectando con Velox…</div>
+        <div style={{ color: C.textSecondary, fontSize: 12, fontWeight: 500 }}>{label}</div>
       </div>
     </div>
   );
@@ -65,6 +66,7 @@ function LoadingState() {
 
 // Main Component
 export default function Popup() {
+  const { lang, t, setLang } = useI18n();
   const [config, setConfig] = useState<VeloxConfig | null>(null);
   const [stats, setStats]   = useState<StatsData | null>(null);
   const [domain, setDomain] = useState('');
@@ -102,7 +104,7 @@ export default function Popup() {
     } catch (e) {
       console.error('Popup load error:', e);
     } finally {
-      setTimeout(() => setLoading(false), 250);
+      setLoading(false);
     }
   }
 
@@ -156,7 +158,7 @@ export default function Popup() {
     await updateConfig({ blockedDomains: config.blockedDomains.filter(x => x !== d) });
   }, [config, updateConfig]);
 
-  if (loading || !config) return <LoadingState />;
+  if (loading || !config) return <LoadingState label={t('popup.connecting')} />;
 
   // Media View
   if (view === 'media') {
@@ -175,14 +177,16 @@ export default function Popup() {
 
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-          <button onClick={() => setView('main')} style={S.backBtn} title="Volver">
+          <button onClick={() => setView('main')} style={S.backBtn} title={t('common.back')}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="M19 12H5M12 5l-7 7 7 7"/>
             </svg>
           </button>
           <div>
-            <div style={{ color: C.text, fontSize: 14, fontWeight: 700, letterSpacing: -0.2 }}>Multimedia detectado</div>
-            <div style={{ color: C.textMuted, fontSize: 10, marginTop: 1 }}>{media.length} elemento{media.length !== 1 ? 's' : ''} encontrado{media.length !== 1 ? 's' : ''}</div>
+            <div style={{ color: C.text, fontSize: 14, fontWeight: 700, letterSpacing: -0.2 }}>{t('popup.mediaDetected')}</div>
+            <div style={{ color: C.textMuted, fontSize: 10, marginTop: 1 }}>
+              {media.length === 1 ? t('popup.mediaFoundOne') : t('popup.mediaFoundMany', { count: media.length })}
+            </div>
           </div>
         </div>
 
@@ -195,7 +199,7 @@ export default function Popup() {
             backgroundColor: 'rgba(0,229,255,0.06)',
           }}
         >
-          ↻ Escanear de nuevo
+          ↻ {t('popup.scanAgain')}
         </button>
 
         {/* Media list */}
@@ -203,9 +207,9 @@ export default function Popup() {
           {media.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '32px 0', color: C.textMuted, fontSize: 12 }}>
               <div style={{ fontSize: 28, marginBottom: 8 }}>🎯</div>
-              <div>No se detectó multimedia</div>
+              <div>{t('popup.noMedia')}</div>
               <div style={{ fontSize: 10, marginTop: 4, color: C.textMuted }}>
-                Navega a una página con video/audio
+                {t('popup.noMediaHint')}
               </div>
             </div>
           ) : media.map((item, i) => (
@@ -224,7 +228,7 @@ export default function Popup() {
                     fontSize: 11, fontWeight: 600, color: C.text,
                     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                   }}>
-                    {item.filename || item.url.split('/').pop()?.split('?')[0] || 'media'}
+                    {item.filename || item.url.split('/').pop()?.split('?')[0] || t('popup.fallbackName')}
                   </div>
                   <div style={{ fontSize: 9, color: C.textMuted, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {item.type.toUpperCase()}{item.mimeType ? ` · ${item.mimeType}` : ''}{item.size?.width ? ` · ${item.size.width}x${item.size.height}` : ''}
@@ -249,7 +253,7 @@ export default function Popup() {
                     fontFamily: 'inherit',
                   }}
                 >
-                  {downloading.has(i) ? '✓' : 'Descargar'}
+                  {downloading.has(i) ? '✓' : t('common.download')}
                 </button>
               </div>
             </div>
@@ -267,14 +271,14 @@ export default function Popup() {
 
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
-          <button onClick={() => setView('main')} style={S.backBtn} title="Volver">
+          <button onClick={() => setView('main')} style={S.backBtn} title={t('common.back')}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="M19 12H5M12 5l-7 7 7 7"/>
             </svg>
           </button>
           <div>
-            <div style={{ color: C.text, fontSize: 14, fontWeight: 700, letterSpacing: -0.2 }}>Sitios bloqueados</div>
-            <div style={{ color: C.textMuted, fontSize: 10, marginTop: 1 }}>Velox ignorará descargas de estos dominios</div>
+            <div style={{ color: C.text, fontSize: 14, fontWeight: 700, letterSpacing: -0.2 }}>{t('popup.blockedSites')}</div>
+            <div style={{ color: C.textMuted, fontSize: 10, marginTop: 1 }}>{t('popup.blockedSitesDesc')}</div>
           </div>
         </div>
 
@@ -282,7 +286,7 @@ export default function Popup() {
         <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
           <input
             style={S.input}
-            placeholder="dominio.com"
+            placeholder={t('popup.domainPlaceholder')}
             value={blockedInput}
             onChange={e => setBlockedInput(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') addBlocked(); }}
@@ -290,7 +294,7 @@ export default function Popup() {
           <button
             style={S.addBtn}
             onClick={addBlocked}
-            title="Añadir"
+            title={t('common.add')}
           >+</button>
         </div>
 
@@ -298,7 +302,7 @@ export default function Popup() {
         <div style={{ flex: 1, overflowY: 'auto', maxHeight: 220 }}>
           {config.blockedDomains.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '28px 0', color: C.textMuted, fontSize: 12 }}>
-              Sin dominios bloqueados
+              {t('popup.noBlockedDomains')}
             </div>
           ) : config.blockedDomains.map((d, i) => (
             <div key={d} style={{ ...S.domainItem, animation: `fadeUp 0.2s ease-out ${i * 0.03}s both` }}>
@@ -306,7 +310,7 @@ export default function Popup() {
               <button
                 onClick={() => removeBlocked(d)}
                 style={S.removeBtn}
-                title="Eliminar"
+                title={t('common.delete')}
               >×</button>
             </div>
           ))}
@@ -343,13 +347,31 @@ export default function Popup() {
             <div style={{ fontSize: 8, fontWeight: 700, color: C.primary, letterSpacing: 1.5, textTransform: 'uppercase' }}>Downloader</div>
           </div>
         </div>
-        <StatusChip enabled={config.enabled} paused={config.globalPause} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <button
+            onClick={() => setLang(lang === 'es' ? 'en' : 'es')}
+            title={t('popup.language')}
+            style={S.headerBtn}
+          >
+            {lang.toUpperCase()}
+          </button>
+          <button
+            onClick={() => browser.runtime.openOptionsPage()}
+            title={t('popup.settings')}
+            style={S.headerBtn}
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+          </button>
+          <StatusChip enabled={config.enabled} paused={config.globalPause} t={t} />
+        </div>
       </header>
 
       {/* Stats row */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 }}>
-        <StatCard value={stats?.today || 0} label="Hoy" accent={C.primary} />
-        <StatCard value={stats?.total || 0} label="Total" accent={C.purple} />
+        <StatCard value={stats?.today || 0} label={t('common.today')} accent={C.primary} />
+        <StatCard value={stats?.total || 0} label={t('common.total')} accent={C.purple} />
       </div>
 
       {/* Global Capture Toggle */}
@@ -368,9 +390,9 @@ export default function Popup() {
         onKeyDown={e => e.key === 'Enter' && updateConfig({ enabled: !config.enabled })}
       >
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>Captura Global</div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>{t('popup.globalCapture')}</div>
           <div style={{ fontSize: 10, color: C.textMuted, marginTop: 2 }}>
-            {config.enabled ? 'Interceptando descargas del navegador' : 'Captura desactivada globalmente'}
+            {config.enabled ? t('popup.globalCaptureActive') : t('popup.globalCaptureInactive')}
           </div>
         </div>
         <Toggle active={config.enabled} color={C.primary} />
@@ -391,10 +413,10 @@ export default function Popup() {
       >
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 12, fontWeight: 600, color: config.globalPause ? C.danger : C.text }}>
-            {config.globalPause ? 'Pausa activa' : 'Captura en curso'}
+            {config.globalPause ? t('popup.pauseActive') : t('popup.captureInProgress')}
           </div>
           <div style={{ fontSize: 10, color: C.textMuted, marginTop: 1 }}>
-            {config.globalPause ? 'Las descargas no serán capturadas' : 'Las descargas serán interceptadas'}
+            {config.globalPause ? t('popup.pauseActiveDesc') : t('popup.pauseInactiveDesc')}
           </div>
         </div>
         <Toggle active={config.globalPause} color={C.danger} />
@@ -404,7 +426,7 @@ export default function Popup() {
       {domain && (
         <div style={{ marginBottom: 12, animation: 'fadeUp 0.32s ease-out' }}>
           <div style={{ fontSize: 9, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 6, paddingLeft: 2 }}>
-            Sitio actual
+            {t('popup.currentSite')}
           </div>
           <div style={{ ...S.card, padding: '12px 14px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
@@ -423,7 +445,7 @@ export default function Popup() {
                 </span>
               </div>
               {isDomainBlocked && (
-                <span style={S.blockedBadge}>BLOQUEADO</span>
+                <span style={S.blockedBadge}>{t('popup.blockedBadge')}</span>
               )}
             </div>
             <button
@@ -435,7 +457,7 @@ export default function Popup() {
                 color: isDomainBlocked ? C.primary : C.danger,
               }}
             >
-              {isDomainBlocked ? 'Reactivar captura en este sitio' : 'Desactivar en este sitio'}
+              {isDomainBlocked ? t('popup.reactivateSite') : t('popup.disableSite')}
             </button>
           </div>
         </div>
@@ -454,7 +476,7 @@ export default function Popup() {
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ marginRight: 5 }}>
             <polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
           </svg>
-          Media ({media.length})
+          {t('popup.mediaTab', { count: media.length })}
         </button>
         <button
           onClick={() => setView('blocked')}
@@ -465,7 +487,7 @@ export default function Popup() {
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ marginRight: 5 }}>
             <circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>
           </svg>
-          Bloqueados ({config.blockedDomains.length})
+          {t('popup.blockedTab', { count: config.blockedDomains.length })}
         </button>
       </footer>
     </div>
@@ -474,8 +496,8 @@ export default function Popup() {
 
 // Sub-components
 
-function StatusChip({ enabled, paused }: { enabled: boolean; paused: boolean }) {
-  const label = !enabled ? 'INACTIVO' : paused ? 'PAUSADO' : 'ACTIVO';
+function StatusChip({ enabled, paused, t }: { enabled: boolean; paused: boolean; t: (key: string) => string }) {
+  const label = !enabled ? t('popup.statusInactive') : paused ? t('popup.statusPaused') : t('popup.statusActive');
   const color  = !enabled ? C.textMuted : paused ? C.warning : C.green;
   const bg     = !enabled ? 'rgba(255,255,255,0.04)' : paused ? 'rgba(245,166,35,0.12)' : 'rgba(0,255,136,0.12)';
   const border = !enabled ? 'rgba(255,255,255,0.06)' : paused ? 'rgba(245,166,35,0.25)' : 'rgba(0,255,136,0.25)';
@@ -638,6 +660,13 @@ const S: Record<string, React.CSSProperties> = {
     alignItems: 'center', justifyContent: 'center',
     borderRadius: 8, padding: '8px 0', transition: 'all 0.15s',
     fontFamily: 'inherit', fontWeight: 500, flex: 1,
+  },
+  headerBtn: {
+    background: 'transparent', border: `1px solid ${C.border}`, borderRadius: 8,
+    color: C.textSecondary, cursor: 'pointer', width: 26, height: 26,
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    fontSize: 9, fontWeight: 700, letterSpacing: 0.5, fontFamily: 'inherit',
+    padding: 0, transition: 'all 0.15s', flexShrink: 0,
   },
 };
 

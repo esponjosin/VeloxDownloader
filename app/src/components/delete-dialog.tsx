@@ -52,7 +52,7 @@ export function DeleteConfirmModal({ show, onCancel, onListOnly, onDeleteAll }: 
             </div>
             <div className="text-left flex-1">
               <div className="font-semibold group-hover:text-white">{t('deleteDialog.removeFromListOnly')}</div>
-              <div className="text-xs text-muted-foreground group-hover:text-muted-foreground/80">El archivo se conservará en el disco</div>
+              <div className="text-xs text-muted-foreground group-hover:text-muted-foreground/80">{t('deleteDialog.keepFileHint')}</div>
             </div>
           </Button>
           
@@ -66,7 +66,7 @@ export function DeleteConfirmModal({ show, onCancel, onListOnly, onDeleteAll }: 
             </div>
             <div className="text-left flex-1">
               <div className="font-semibold group-hover:text-white">{t('deleteDialog.deleteFilesToo')}</div>
-              <div className="text-xs text-muted-foreground/70 group-hover:text-destructive/80">El archivo se eliminará permanentemente</div>
+              <div className="text-xs text-muted-foreground/70 group-hover:text-destructive/80">{t('deleteDialog.deleteFileHint')}</div>
             </div>
           </Button>
         </div>

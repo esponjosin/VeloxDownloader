@@ -203,7 +203,7 @@ export function DownloadDialog({ open, onOpenChange, onSubmit, onBatchSubmit, on
                 <div className="group">
                   <label className="text-xs text-muted-foreground mb-2 flex items-center gap-2">
                     <List className="h-3 w-3" />
-                    {batchUrls.length} URLs detectadas
+                    {t('downloadDialog.urlsDetected', { count: batchUrls.length })}
                   </label>
                   <Textarea
                     value={batchUrls.join('\n')}
@@ -212,7 +212,7 @@ export function DownloadDialog({ open, onOpenChange, onSubmit, onBatchSubmit, on
                     autoFocus
                   />
                   <p className="text-xs text-muted-foreground mt-1.5">
-                    Se iniciarán {batchUrls.length} descargas con la carpeta predeterminada
+                    {t('downloadDialog.batchHint', { count: batchUrls.length })}
                   </p>
                 </div>
               ) : (
@@ -223,7 +223,7 @@ export function DownloadDialog({ open, onOpenChange, onSubmit, onBatchSubmit, on
                       <Link2 className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground z-10 group-hover:text-icon-cyan transition-colors" />
                       <Input
                         id="url"
-                        placeholder="https://ejemplo.com/archivo.zip"
+                        placeholder={t('downloadDialog.urlPlaceholder')}
                         value={url}
                         onChange={(e) => setUrl(e.target.value)}
                         className="col-span-3 bg-background/80 border-border/50 text-foreground pl-11 pr-10 h-12 focus:ring-2 focus:ring-primary/50 focus:border-primary/50 transition-all w-full rounded-lg"
@@ -256,7 +256,7 @@ export function DownloadDialog({ open, onOpenChange, onSubmit, onBatchSubmit, on
                 <div className="bg-gradient-to-br from-background/60 to-background/30 rounded-xl p-4 border border-icon-cyan/20 overflow-hidden">
                   <div className="text-xs text-icon-cyan mb-2 flex items-center gap-1.5">
                     <CheckCircle2 className="h-3 w-3" />
-                    URL válida
+                    {t('downloadDialog.validUrl')}
                   </div>
                   <div className="text-sm text-white flex items-center gap-2 overflow-hidden">
                     <span className="truncate font-mono text-muted-foreground" title={url}>{url}</span>
@@ -282,12 +282,12 @@ export function DownloadDialog({ open, onOpenChange, onSubmit, onBatchSubmit, on
                 {isLoading ? (
                   <span className="flex items-center gap-2">
                     <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    Validando...
+                    {t('downloadDialog.validating')}
                   </span>
                 ) : batchUrls.length > 1 ? (
                   <>
                     <List className="h-4 w-4" />
-                    Descargar ({batchUrls.length})
+                    {t('downloadDialog.downloadCount', { count: batchUrls.length })}
                     <ArrowRight className="h-4 w-4" />
                   </>
                 ) : (
@@ -311,7 +311,7 @@ export function DownloadDialog({ open, onOpenChange, onSubmit, onBatchSubmit, on
                 <div className="min-w-0">
                   <DialogTitle className="text-xl font-bold text-white">{t('downloadDialog.downloadOptions')}</DialogTitle>
                   <DialogDescription className="text-muted-foreground text-sm">
-                    Configura el nombre y ubicación
+                    {t('downloadDialog.configureNameLocation')}
                   </DialogDescription>
                 </div>
               </div>
@@ -321,7 +321,7 @@ export function DownloadDialog({ open, onOpenChange, onSubmit, onBatchSubmit, on
               <div className="bg-gradient-to-br from-background/60 to-background/30 rounded-xl p-4 border border-border/30 overflow-hidden">
                 <div className="text-xs text-muted-foreground mb-2 flex items-center gap-1.5">
                   <Link2 className="h-3 w-3" />
-                  URL original
+                  {t('downloadDialog.originalUrl')}
                 </div>
                 <div className="text-sm text-white truncate font-mono" title={url}>{url}</div>
               </div>
@@ -330,13 +330,13 @@ export function DownloadDialog({ open, onOpenChange, onSubmit, onBatchSubmit, on
                 <label className="text-xs text-muted-foreground mb-2 block group-hover:text-white transition-colors">{t('downloadDialog.fileName')}</label>
                 <Input
                   id="filename"
-                  placeholder="archivo.zip"
+                  placeholder={t('downloadDialog.filenamePlaceholder')}
                   value={filename}
                   onChange={(e) => {
                     const val = e.target.value
                     setFilename(val)
                     if (val && /[\\/:*?"<>|]/.test(val)) {
-                      setFilenameError('Invalid characters: \\ / : * ? " < > |')
+                      setFilenameError(t('downloadDialog.invalidFilenameChars'))
                     } else {
                       setFilenameError(null)
                     }
@@ -356,7 +356,7 @@ export function DownloadDialog({ open, onOpenChange, onSubmit, onBatchSubmit, on
                 <div className="flex items-center gap-2">
                   <Input
                     id="savePath"
-                    placeholder="C:\Users\Documents\Downloads"
+                    placeholder={t('downloadDialog.folderPlaceholder')}
                     value={savePath}
                     onChange={(e) => setSavePath(e.target.value)}
                     className="bg-background/80 border-border/50 text-foreground flex-1 h-12 focus:ring-2 focus:ring-primary/50 focus:border-primary/50 transition-all min-w-0 rounded-lg"
@@ -392,7 +392,7 @@ export function DownloadDialog({ open, onOpenChange, onSubmit, onBatchSubmit, on
                 {isLoading ? (
                   <span className="flex items-center gap-2">
                     <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    Iniciando...
+                    {t('downloadDialog.starting')}
                   </span>
                 ) : (
                   <>

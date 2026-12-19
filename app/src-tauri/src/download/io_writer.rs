@@ -8,7 +8,11 @@ use tokio::fs::OpenOptions;
 use tokio::io::{AsyncSeekExt, AsyncWriteExt, BufWriter, SeekFrom};
 use tokio::task::JoinHandle;
 
-const WRITE_BUF_SIZE: usize = 16 * 1024 * 1024; // 16MB internal BufWriter
+// Note: the I/O actor seeks before every write, which flushes the BufWriter.
+// Keep this buffer small: it is allocated per active download and a huge
+// buffer would just waste RAM without improving throughput.
+const WRITE_BUF_SIZE: usize = 64 * 1024; // 64KB internal BufWriter
+const WRITE_CHANNEL_CAPACITY: usize = 16;
 
 /// I/O error that occurred during disk operations.
 #[derive(Debug, Clone)]
@@ -22,7 +26,7 @@ pub struct IoError {
 /// Returns (sender, error_watcher, join_handle).
 /// - Drop all senders and await the join handle to guarantee all data is flushed.
 /// - Check error_watcher after completion to detect disk errors.
-/// Channel capacity is 32 slots (~2MB max inflight at 64KB payloads).
+/// Channel capacity is 16 slots (~up to ~1MB max inflight at 64KB payloads).
 pub fn spawn_io_actor(
     file_path: String,
 ) -> (
@@ -30,7 +34,7 @@ pub fn spawn_io_actor(
     tokio::sync::watch::Receiver<Option<IoError>>,
     JoinHandle<()>,
 ) {
-    let (tx, mut rx) = tokio::sync::mpsc::channel::<DiskWritePacket>(32);
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<DiskWritePacket>(WRITE_CHANNEL_CAPACITY);
     let (err_tx, err_rx) = tokio::sync::watch::channel::<Option<IoError>>(None);
 
     let handle = tokio::spawn(async move {

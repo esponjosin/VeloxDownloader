@@ -1,0 +1,62 @@
+{
+  "header": {
+    "language": "Language"
+  },
+  "welcome": {
+    "title": "Welcome to Velox Downloader",
+    "updateTitle": "Update Velox Downloader",
+    "subtitle": "Version {{version}} is ready to install",
+    "updateSubtitle": "Version {{version}} is available to install",
+    "desktopShortcut": "Create desktop shortcut",
+    "launchAfter": "Open when finished",
+    "install": "Install",
+    "update": "Update"
+  },
+  "working": {
+    "cancel": "Cancel",
+    "cancelling": "Cancelling...",
+    "bytes": "{{done}} / {{total}}"
+  },
+  "phases": {
+    "checking": "Looking for the latest version...",
+    "downloading": "Downloading...",
+    "verifying": "Verifying download...",
+    "installing": "Installing...",
+    "integrating": "Integrating with the system...",
+    "uninstalling": "Uninstalling..."
+  },
+  "done": {
+    "title": "Installation complete",
+    "subtitle": "Velox Downloader {{version}} is ready to use.",
+    "updateTitle": "Update complete",
+    "updateSubtitle": "Velox Downloader has been updated to {{version}}.",
+    "open": "Open",
+    "close": "Close"
+  },
+  "error": {
+    "title": "Something went wrong",
+    "subtitle": "The operation could not be completed.",
+    "details": "Technical details",
+    "copyLog": "Copy log",
+    "copied": "Copied!",
+    "retry": "Retry",
+    "close": "Close"
+  },
+  "upToDate": {
+    "title": "You already have the latest version",
+    "subtitle": "Velox Downloader {{version}} is installed.",
+    "open": "Open",
+    "uninstall": "Uninstall"
+  },
+  "uninstallConfirm": {
+    "title": "Uninstall Velox Downloader",
+    "subtitle": "The application will be removed from this computer.",
+    "deleteData": "Also delete configuration and data",
+    "keepDataHint": "Settings, checkpoints and downloaded files are kept by default.",
+    "confirm": "Uninstall",
+    "cancel": "Cancel"
+  },
+  "common": {
+    "loading": "Checking installation..."
+  }
+}

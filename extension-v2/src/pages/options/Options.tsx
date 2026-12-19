@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import logo from '@assets/img/logo.png';
 import '@pages/options/Options.css';
+import { useI18n } from '@src/useI18n';
 
 interface VeloxConfig {
   enabled: boolean;
@@ -29,6 +30,7 @@ const COLORS = {
 };
 
 export default function Options() {
+  const { lang, t, setLang } = useI18n();
   const [activeTab, setActiveTab] = useState<TabType>('general');
   const [config, setConfig] = useState<VeloxConfig | null>(null);
   const [stats, setStats] = useState<StatsData | null>(null);
@@ -183,7 +185,7 @@ export default function Options() {
                 animation: 'pulse 2s ease-in-out infinite',
               }} />
             </div>
-            <div style={{ color: '#B0B8C9', fontWeight: 500, fontSize: 14 }}>Cargando configuración…</div>
+            <div style={{ color: '#B0B8C9', fontWeight: 500, fontSize: 14 }}>{t('options.loading')}</div>
           </div>
         </div>
         <style>{`@keyframes spin { to { transform: rotate(360deg); } } @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.4; } }`}</style>
@@ -206,31 +208,31 @@ export default function Options() {
             className={`nav-item ${activeTab === 'general' ? 'active' : ''}`}
             onClick={() => setActiveTab('general')}
           >
-            <span className="nav-icon">⚙</span> General
+            <span className="nav-icon">⚙</span> {t('options.nav.general')}
           </button>
           <button
             className={`nav-item ${activeTab === 'blocked' ? 'active' : ''}`}
             onClick={() => setActiveTab('blocked')}
           >
-            <span className="nav-icon">⊘</span> Bloqueados
+            <span className="nav-icon">⊘</span> {t('options.nav.blocked')}
           </button>
           <button
             className={`nav-item ${activeTab === 'allowed' ? 'active' : ''}`}
             onClick={() => setActiveTab('allowed')}
           >
-            <span className="nav-icon">✓</span> Permitidos
+            <span className="nav-icon">✓</span> {t('options.nav.allowed')}
           </button>
           <button
             className={`nav-item ${activeTab === 'paused' ? 'active' : ''}`}
             onClick={() => setActiveTab('paused')}
           >
-            <span className="nav-icon">⏸</span> En pausa
+            <span className="nav-icon">⏸</span> {t('options.nav.paused')}
           </button>
           <button
             className={`nav-item ${activeTab === 'stats' ? 'active' : ''}`}
             onClick={() => setActiveTab('stats')}
           >
-            <span className="nav-icon">↗</span> Estadísticas
+            <span className="nav-icon">↗</span> {t('options.nav.stats')}
           </button>
         </nav>
       </div>
@@ -241,8 +243,8 @@ export default function Options() {
         {/* General Tab */}
         {activeTab === 'general' && (
           <div>
-            <h1 className="page-title">Configuración General</h1>
-            <p className="page-subtitle">Controla el funcionamiento de Velox Downloader</p>
+            <h1 className="page-title">{t('options.general.title')}</h1>
+            <p className="page-subtitle">{t('options.general.subtitle')}</p>
 
             <div className="section">
               <div
@@ -250,9 +252,9 @@ export default function Options() {
                 onClick={() => updateConfig({ enabled: !config.enabled })}
               >
                 <div>
-                  <div className="toggle-label">Captura habilitada</div>
+                  <div className="toggle-label">{t('options.general.captureEnabled')}</div>
                   <div className="toggle-description">
-                    Activa o desactiva la captura de descargas
+                    {t('options.general.captureEnabledDesc')}
                   </div>
                 </div>
                 <div className={`toggle-switch ${config.enabled ? 'active' : ''}`} />
@@ -263,9 +265,9 @@ export default function Options() {
                 onClick={() => updateConfig({ globalPause: !config.globalPause })}
               >
                 <div>
-                  <div className="toggle-label">Pausa global</div>
+                  <div className="toggle-label">{t('options.general.globalPause')}</div>
                   <div className="toggle-description">
-                    Detiene todas las capturas temporalmente
+                    {t('options.general.globalPauseDesc')}
                   </div>
                 </div>
                 <div className={`toggle-switch ${config.globalPause ? 'active' : ''}`} />
@@ -276,9 +278,9 @@ export default function Options() {
                 onClick={() => updateConfig({ captureAll: !config.captureAll })}
               >
                 <div>
-                  <div className="toggle-label">Capturar todo</div>
+                  <div className="toggle-label">{t('options.general.captureAll')}</div>
                   <div className="toggle-description">
-                    Ignora la lista de permitidos y captura todo
+                    {t('options.general.captureAllDesc')}
                   </div>
                 </div>
                 <div className={`toggle-switch ${config.captureAll ? 'active' : ''}`} />
@@ -286,13 +288,29 @@ export default function Options() {
             </div>
 
             <div className="section">
-              <h2 className="section-title">Importar / Exportar</h2>
+              <h2 className="section-title">{t('options.general.language')}</h2>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <select
+                  value={lang}
+                  onChange={(e) => setLang(e.target.value as 'en' | 'es')}
+                  className="domain-input"
+                  style={{ maxWidth: 260, cursor: 'pointer' }}
+                >
+                  <option value="es">Español</option>
+                  <option value="en">English</option>
+                </select>
+                <p className="page-subtitle" style={{ margin: 0 }}>{t('options.general.languageDesc')}</p>
+              </div>
+            </div>
+
+            <div className="section">
+              <h2 className="section-title">{t('options.general.importExport')}</h2>
               <div className="import-export">
                 <button className="btn btn-secondary" onClick={exportConfig}>
-                  Exportar configuración
+                  {t('options.general.exportConfig')}
                 </button>
                 <button className="btn btn-secondary" onClick={importConfig}>
-                  Importar configuración
+                  {t('options.general.importConfig')}
                 </button>
               </div>
             </div>
@@ -302,9 +320,9 @@ export default function Options() {
         {/* Blocked Domains Tab */}
         {activeTab === 'blocked' && (
           <div>
-            <h1 className="page-title">Dominios Bloqueados</h1>
+            <h1 className="page-title">{t('options.blocked.title')}</h1>
             <p className="page-subtitle">
-              Descargas desde estos dominios nunca serán capturadas
+              {t('options.blocked.subtitle')}
             </p>
 
             <div className="domain-list">
@@ -312,7 +330,7 @@ export default function Options() {
                 <input
                   type="text"
                   className="domain-input"
-                  placeholder="Añadir dominio (ej: malicioso.com)"
+                  placeholder={t('options.blocked.placeholder')}
                   value={blockedInput}
                   onChange={(e) => setBlockedInput(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && addBlockedDomain()}
@@ -323,7 +341,7 @@ export default function Options() {
               </div>
               <div className="domain-list-items">
                 {config.blockedDomains.length === 0 ? (
-                  <div className="empty-state">No hay dominios bloqueados</div>
+                  <div className="empty-state">{t('options.blocked.empty')}</div>
                 ) : (
                   config.blockedDomains.map((domain, index) => (
                     <div key={index} className="domain-item">
@@ -345,9 +363,9 @@ export default function Options() {
         {/* Allowed Domains Tab */}
         {activeTab === 'allowed' && (
           <div>
-            <h1 className="page-title">Dominios Permitidos</h1>
+            <h1 className="page-title">{t('options.allowed.title')}</h1>
             <p className="page-subtitle">
-              Solo las descargas de estos dominios serán capturadas
+              {t('options.allowed.subtitle')}
             </p>
 
             <div className="domain-list">
@@ -355,7 +373,7 @@ export default function Options() {
                 <input
                   type="text"
                   className="domain-input"
-                  placeholder="Añadir dominio (ej: midominio.com)"
+                  placeholder={t('options.allowed.placeholder')}
                   value={allowedInput}
                   onChange={(e) => setAllowedInput(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && addAllowedDomain()}
@@ -368,8 +386,8 @@ export default function Options() {
                 {config.allowedDomains.length === 0 ? (
                   <div className="empty-state">
                     {config.captureAll
-                      ? 'Capturar todo está activo'
-                      : 'No hay dominios permitidos (se capturará todo)'}
+                      ? t('options.allowed.emptyCaptureAll')
+                      : t('options.allowed.empty')}
                   </div>
                 ) : (
                   config.allowedDomains.map((domain, index) => (
@@ -392,9 +410,9 @@ export default function Options() {
         {/* Paused Domains Tab */}
         {activeTab === 'paused' && (
           <div>
-            <h1 className="page-title">Dominios en Pausa</h1>
+            <h1 className="page-title">{t('options.paused.title')}</h1>
             <p className="page-subtitle">
-              Pausa temporal por dominio
+              {t('options.paused.subtitle')}
             </p>
 
             <div className="domain-list">
@@ -402,26 +420,26 @@ export default function Options() {
                 <input
                   type="text"
                   className="domain-input"
-                  placeholder="Buscar dominio pausado..."
+                  placeholder={t('options.paused.search')}
                   value={pausedSearch}
                   onChange={(e) => setPausedSearch(e.target.value)}
                 />
               </div>
               <div className="domain-list-items">
                 {filteredPausedDomains.length === 0 ? (
-                  <div className="empty-state">No hay dominios en pausa</div>
+                  <div className="empty-state">{t('options.paused.empty')}</div>
                 ) : (
                   filteredPausedDomains.map((domain) => (
                     <div key={domain} className="domain-item">
                       <span className="domain-item-text">
                         {domain}
-                        {config.domainPause[domain] && <span className="paused-badge">PAUSADO</span>}
+                        {config.domainPause[domain] && <span className="paused-badge">{t('options.paused.badge')}</span>}
                       </span>
                       <button
                         className="domain-item-remove"
                         onClick={() => toggleDomainPause(domain)}
                       >
-                        {config.domainPause[domain] ? '▶ Resume' : '⏸ Pause'}
+                        {config.domainPause[domain] ? `▶ ${t('options.paused.resume')}` : `⏸ ${t('options.paused.pause')}`}
                       </button>
                     </div>
                   ))
@@ -434,39 +452,39 @@ export default function Options() {
         {/* Stats Tab */}
         {activeTab === 'stats' && (
           <div>
-            <h1 className="page-title">Estadísticas</h1>
-            <p className="page-subtitle">Resumen de capturas</p>
+            <h1 className="page-title">{t('options.stats.title')}</h1>
+            <p className="page-subtitle">{t('options.stats.subtitle')}</p>
 
             <div className="stats-grid">
               <div className="stat-card">
                 <div className="stat-value">{stats?.today || 0}</div>
-                <div className="stat-label">Hoy</div>
+                <div className="stat-label">{t('options.stats.today')}</div>
               </div>
               <div className="stat-card">
                 <div className="stat-value purple">{stats?.total || 0}</div>
-                <div className="stat-label">Total</div>
+                <div className="stat-label">{t('options.stats.total')}</div>
               </div>
               <div className="stat-card">
                 <div className="stat-value purple">{stats?.domains.length || 0}</div>
-                <div className="stat-label">Dominios</div>
+                <div className="stat-label">{t('options.stats.domains')}</div>
               </div>
             </div>
 
             <div className="section">
-              <h2 className="section-title">Dominios únicos</h2>
+              <h2 className="section-title">{t('options.stats.uniqueDomains')}</h2>
               <div className="domain-list">
                 <div className="domain-list-header">
                   <input
                     type="text"
                     className="domain-input"
-                    placeholder="Buscar dominio..."
+                    placeholder={t('options.stats.search')}
                     value={statsSearch}
                     onChange={(e) => setStatsSearch(e.target.value)}
                   />
                 </div>
                 <div className="domain-list-items">
                   {filteredStatsDomains.length === 0 ? (
-                    <div className="empty-state">No hay estadísticas</div>
+                    <div className="empty-state">{t('options.stats.empty')}</div>
                   ) : (
                     filteredStatsDomains.map((domain, index) => (
                       <div key={index} className="domain-item">
@@ -480,7 +498,7 @@ export default function Options() {
 
             <div className="section">
               <button className="btn btn-danger" onClick={resetStats}>
-                Reiniciar estadísticas
+                {t('options.stats.reset')}
               </button>
             </div>
           </div>

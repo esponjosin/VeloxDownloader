@@ -178,7 +178,20 @@ where
                     err
                 );
 
-                tokio::time::sleep(delay).await;
+                // Sleep in small slices so cancellation/pause is noticed quickly
+                // instead of waiting for the full exponential backoff.
+                let deadline = tokio::time::Instant::now() + delay;
+                loop {
+                    if cancel.load(Ordering::Relaxed) {
+                        return Err(RetryableError::Other("cancelled".into()));
+                    }
+                    let now = tokio::time::Instant::now();
+                    if now >= deadline {
+                        break;
+                    }
+                    let step = (deadline - now).min(Duration::from_millis(100));
+                    tokio::time::sleep(step).await;
+                }
                 attempt += 1;
             }
         }

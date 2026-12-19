@@ -122,7 +122,7 @@ pub async fn probe_url_with_client(
         range_req = range_req.header(reqwest::header::COOKIE, cookies);
     }
 
-    let range_resp = range_req
+    let mut range_resp = range_req
         .send()
         .await
         .map_err(|e| format!("Probe request failed: {}", e))?;
@@ -138,9 +138,22 @@ pub async fn probe_url_with_client(
     result.is_html = result.content_type.contains("text/html");
 
     if result.is_html {
-        if let Ok(body) = range_resp.bytes().await {
-            result.is_anti_bot = detect_anti_bot(&result.content_type, &body);
+        // Some servers ignore the Range header and return the whole page.
+        // Read only the first 16KB to detect anti-bot / challenge pages
+        // without loading a potentially huge response into memory.
+        const MAX_BODY_BYTES: usize = 16 * 1024;
+        let mut body: Vec<u8> = Vec::with_capacity(MAX_BODY_BYTES);
+        while body.len() < MAX_BODY_BYTES {
+            match range_resp.chunk().await {
+                Ok(Some(chunk)) => {
+                    let remaining = MAX_BODY_BYTES - body.len();
+                    let take = chunk.len().min(remaining);
+                    body.extend_from_slice(&chunk[..take]);
+                }
+                _ => break,
+            }
         }
+        result.is_anti_bot = detect_anti_bot(&result.content_type, &body);
     }
 
     // Phase 4: Filename extraction

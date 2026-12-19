@@ -130,6 +130,29 @@ jobs:
           (cd extension-v2/dist_chrome && zip -qr ../../dist/chrome-extension.zip .)
           (cd extension-v2/dist_firefox && zip -qr ../../dist/firefox-extension.zip .)
 
+      - name: Validate signing secrets
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY is empty. Define it in the 'production' environment secrets (or repository Actions secrets)."
+            exit 1
+          fi
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ]; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY_PASSWORD is empty. Define it in the 'production' environment secrets (or repository Actions secrets)."
+            exit 1
+          fi
+          node -e "
+            const key = process.env.TAURI_SIGNING_PRIVATE_KEY.trim();
+            const decoded = Buffer.from(key, 'base64').toString('utf8');
+            if (!decoded.startsWith('untrusted comment: rsign encrypted secret key')) {
+              console.error('::error::TAURI_SIGNING_PRIVATE_KEY does not contain a Tauri updater private key (did you paste the .key.pub or another file?)');
+              process.exit(1);
+            }
+            console.log('Signing secrets look valid');
+          "
+
       - name: Build manifest and sign it
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

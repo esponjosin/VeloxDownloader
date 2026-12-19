@@ -45,8 +45,8 @@ windows = { version = "0.52", features = ["Win32_UI_Shell", "Win32_Foundation", 
 incremental = true
 
 [profile.release]
-codegen-units = 1
-lto = true
+lto = "thin"
+codegen-units = 4
 opt-level = "s"
 panic = "abort"
 strip = true

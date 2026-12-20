@@ -68,6 +68,13 @@ After installing the desktop app:
 2. **Chrome / Chromium / Edge / Brave:** load `dist_chrome/` as an unpacked extension or install the packaged extension.
 3. **Firefox:** load `dist_firefox/` as a temporary add-on.
 
+> **Important: disable the browser download-location dialog.** Browser capture only works reliably when the browser saves downloads directly to its default folder. If the native “Save As” / “ask where to save” dialog is enabled, captured downloads can fail to be captured or get stuck reopening the dialog.
+>
+> - **Chrome / Chromium:** open `chrome://settings/downloads` and turn off **Ask where to save each file before downloading**.
+> - **Microsoft Edge:** open `edge://settings/downloads` and turn off **Ask where to save each file before downloading** (also turn off **Ask me what to do with each download** if it is shown).
+> - **Brave:** open `brave://settings/downloads` and turn off **Ask where to save each file before downloading**.
+> - **Firefox:** open `about:preferences#general` -> **Downloads** and select **Save files to** instead of **Always ask you where to save files**.
+
 > **Linux limitation:** browsers installed as Snap or Flatpak run in a sandbox and may not be able to launch the native messaging host. Use distribution packages (`.deb`/`.rpm`/native) for full browser integration.
 
 ---

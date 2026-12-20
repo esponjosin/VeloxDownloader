@@ -191,6 +191,8 @@ jobs:
           RELEASE_NOTES: |
             Velox Downloader ${{ env.RELEASE_TAG }}.
 
+            Important for browser capture: turn off your browser's "Ask where to save each file before downloading" setting. Chrome/Chromium: chrome://settings/downloads - Edge: edge://settings/downloads (also disable "Ask me what to do with each download") - Brave: brave://settings/downloads. Firefox: about:preferences#general -> Downloads -> select "Save files to" instead of "Always ask you where to save files". Leaving the browser's Save As dialog enabled can prevent capture or make the dialog reopen repeatedly.
+
             If you are updating from v0.1.0 (old NSIS installer), download and run the new Setup once to migrate. If you are updating from v0.3.0 on Windows and the installer says a file is in use, download and run the Windows Setup once. After that, updates are applied automatically from inside the app.
         run: |
           node scripts/make-manifest.mjs "$RELEASE_TAG"

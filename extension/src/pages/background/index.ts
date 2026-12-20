@@ -120,6 +120,24 @@ const PENDING_SIZE_POLL_MS = 150;
 const PENDING_SIZE_TIMEOUT_MS = 10000;
 const pendingSizeIds = new Set<number>();
 const pendingSizePolling = new Set<number>();
+const processingDownloadIds = new Set<number>();
+
+interface DeterminingFilenameEvent {
+  addListener(
+    listener: (download: DownloadItem, suggest: () => void) => boolean | void,
+  ): void;
+}
+
+const downloadsWithDeterminingFilename = browser.downloads as typeof browser.downloads & {
+  onDeterminingFilename?: DeterminingFilenameEvent;
+};
+const chromeDownloadsWithDeterminingFilename = (
+  typeof chrome !== 'undefined' ? chrome.downloads : undefined
+) as { onDeterminingFilename?: DeterminingFilenameEvent } | undefined;
+const determiningFilenameEvent =
+  downloadsWithDeterminingFilename.onDeterminingFilename ??
+  chromeDownloadsWithDeterminingFilename?.onDeterminingFilename;
+const supportsDeterminingFilename = typeof determiningFilenameEvent?.addListener === 'function';
 
 // ============================================================
 // Storage Keys
@@ -809,7 +827,11 @@ function getKnownSize(item: DownloadItem): number {
   return -1;
 }
 
-async function cancelCapturedBrowserDownload(browserDownloadId: number, pendingId: string): Promise<void> {
+async function cancelCapturedBrowserDownload(
+  browserDownloadId: number,
+  pendingId: string,
+  releaseFilename?: () => void,
+): Promise<void> {
   await ensurePendingDownloadsLoaded();
   const record = pendingNativeDownloads.get(pendingId);
   if (!record || handledPendingIds.has(pendingId)) {
@@ -818,10 +840,13 @@ async function cancelCapturedBrowserDownload(browserDownloadId: number, pendingI
   }
   record.browserDownloadId = browserDownloadId;
   record.state = 'canceling';
-  await savePendingNativeDownloads();
 
+  // Call suggest() and cancel() back-to-back so Chrome never reaches its Save As
+  // dialog while the browser download is being replaced by the native one.
+  releaseFilename?.();
   const op = cancelBrowserOriginal(browserDownloadId);
   cancelOperations.set(pendingId, op);
+  await savePendingNativeDownloads();
   try {
     await op;
   } finally {
@@ -834,32 +859,38 @@ async function cancelCapturedBrowserDownload(browserDownloadId: number, pendingI
   }
 }
 
-async function processDownload(download: DownloadItem): Promise<void> {
+async function processDownload(download: DownloadItem, releaseFilename?: () => void): Promise<void> {
   if (!download.id || !download.url) return;
+  if (processingDownloadIds.has(download.id)) return;
+  processingDownloadIds.add(download.id);
 
-  // Prevent duplicate processing if the background worker restarts
-  const storage = (await browser.storage.session.get("seenIds")) as SessionStorageData;
-  const seenIds: number[] = storage.seenIds ?? [];
-  if (seenIds.includes(download.id)) return;
+  try {
+    // Prevent duplicate processing if the background worker restarts
+    const storage = (await browser.storage.session.get("seenIds")) as SessionStorageData;
+    const seenIds: number[] = storage.seenIds ?? [];
+    if (seenIds.includes(download.id)) return;
 
-  const { capture, reason, domain }: CaptureDecision = await shouldCapture(download);
+    const { capture, reason, domain }: CaptureDecision = await shouldCapture(download);
 
-  if (!capture) {
-    console.log("skipping:", reason);
-    return;
-  }
+    if (!capture) {
+      console.log("skipping:", reason);
+      return;
+    }
 
-  await browser.storage.session.set({
-    seenIds: [...seenIds, download.id],
-  });
+    await browser.storage.session.set({
+      seenIds: [...seenIds, download.id],
+    });
 
-  // DownloadItem.referrer is often already available — avoid an extra tabs.query when possible
-  const pageUrl: string = download.referrer || (await getActiveTabUrl());
-  const result = await sendToNativeApp(download, pageUrl, download.id);
+    // DownloadItem.referrer is often already available — avoid an extra tabs.query when possible
+    const pageUrl: string = download.referrer || (await getActiveTabUrl());
+    const result = await sendToNativeApp(download, pageUrl, download.id);
 
-  if (result.success) {
-    await cancelCapturedBrowserDownload(download.id, result.pendingId);
-    await incrementStats(domain);
+    if (result.success) {
+      await cancelCapturedBrowserDownload(download.id, result.pendingId, releaseFilename);
+      await incrementStats(domain);
+    }
+  } finally {
+    processingDownloadIds.delete(download.id);
   }
 }
 
@@ -929,69 +960,112 @@ function schedulePendingSizeResolution(download: DownloadItem): void {
   })();
 }
 
-browser.downloads.onCreated.addListener(async (download: DownloadItem): Promise<void> => {
-  if (!download.id || !download.url) return;
+// ============================================================
+// Chrome: Decide before the Save As dialog
+// ============================================================
 
-  if (download.state !== "in_progress") {
-    return;
-  }
+// Chrome shows its Save As prompt only after every onDeterminingFilename
+// listener calls suggest(). Holding suggest() until the app accepts the
+// capture, then suggesting and cancelling together, prevents the dialog from
+// appearing at all — even with "Ask where to save each file" enabled.
+async function handleDeterminingFilename(download: DownloadItem, releaseFilename: () => void): Promise<void> {
+  if (!download.id || !download.url) return;
+  if (download.state && download.state !== "in_progress") return;
 
   const itemStart: number = new Date(download.startTime ?? 0).getTime();
-  if (itemStart < EXTENSION_START_TIME) {
-    return;
-  }
-
-  console.log("new download detected:", download.url);
+  if (itemStart < EXTENSION_START_TIME) return;
 
   const size: number = getKnownSize(download);
-
-  // The browser hasn't reported the size yet (common in Firefox)
-  if (size === -1) {
-    console.log("download size unknown, checking progress:", download.url);
-    schedulePendingSizeResolution(download);
-    return;
-  }
-
-  if (size < MIN_SIZE_BYTES) {
+  if (size > 0 && size < MIN_SIZE_BYTES) {
     console.log("skipping: file smaller than 5MB", size);
     return;
   }
 
-  await processDownload(download);
-});
+  // If Chrome reports -1 there is no Content-Length to filter on; capture it
+  // so the browser never prompts for a download we could handle natively.
+  console.log("new download detected before save dialog:", download.url);
+  await processDownload(download, releaseFilename);
+}
 
-// ============================================================
-// Download Change Listener - Deferred Size Check
-// ============================================================
+if (supportsDeterminingFilename) {
+  determiningFilenameEvent!.addListener((download, suggest) => {
+    let released = false;
+    const releaseFilename = () => {
+      if (released) return;
+      released = true;
+      suggest();
+    };
+    void handleDeterminingFilename(download, releaseFilename)
+      .catch((error) => console.error("Failed to process download before save dialog:", error))
+      .finally(releaseFilename);
+    return true;
+  });
+} else {
+  // Firefox has no onDeterminingFilename; use the downloads events instead.
+  browser.downloads.onCreated.addListener(async (download: DownloadItem): Promise<void> => {
+    if (!download.id || !download.url) return;
 
-browser.downloads.onChanged.addListener(async (delta): Promise<void> => {
-  if (!pendingSizeIds.has(delta.id)) return;
+    if (download.state !== "in_progress") {
+      return;
+    }
 
-  // Clean up if the download finished, failed, or was cancelled before size resolved
-  if (delta.state && delta.state.current !== "in_progress") {
-    pendingSizeIds.delete(delta.id);
-    return;
-  }
+    const itemStart: number = new Date(download.startTime ?? 0).getTime();
+    if (itemStart < EXTENSION_START_TIME) {
+      return;
+    }
 
-  if (delta.totalBytes || delta.fileSize) {
-    const newSize: number = delta.totalBytes?.current ?? delta.fileSize?.current ?? -1;
+    console.log("new download detected:", download.url);
 
-    if (newSize > 0) {
+    const size: number = getKnownSize(download);
+
+    // The browser hasn't reported the size yet (common in Firefox)
+    if (size === -1) {
+      console.log("download size unknown, checking progress:", download.url);
+      schedulePendingSizeResolution(download);
+      return;
+    }
+
+    if (size < MIN_SIZE_BYTES) {
+      console.log("skipping: file smaller than 5MB", size);
+      return;
+    }
+
+    await processDownload(download);
+  });
+
+  // ============================================================
+  // Download Change Listener - Deferred Size Check
+  // ============================================================
+
+  browser.downloads.onChanged.addListener(async (delta): Promise<void> => {
+    if (!pendingSizeIds.has(delta.id)) return;
+
+    // Clean up if the download finished, failed, or was cancelled before size resolved
+    if (delta.state && delta.state.current !== "in_progress") {
       pendingSizeIds.delete(delta.id);
+      return;
+    }
 
-      if (newSize < MIN_SIZE_BYTES) {
-        console.log("skipping: file smaller than 5MB", newSize);
-        return;
-      }
+    if (delta.totalBytes || delta.fileSize) {
+      const newSize: number = delta.totalBytes?.current ?? delta.fileSize?.current ?? -1;
 
-      const results: DownloadItem[] = await browser.downloads.search({ id: delta.id });
-      const fullItem: DownloadItem | undefined = results[0];
-      if (fullItem) {
-        await processDownload(fullItem);
+      if (newSize > 0) {
+        pendingSizeIds.delete(delta.id);
+
+        if (newSize < MIN_SIZE_BYTES) {
+          console.log("skipping: file smaller than 5MB", newSize);
+          return;
+        }
+
+        const results: DownloadItem[] = await browser.downloads.search({ id: delta.id });
+        const fullItem: DownloadItem | undefined = results[0];
+        if (fullItem) {
+          await processDownload(fullItem);
+        }
       }
     }
-  }
-});
+  });
+}
 
 // ============================================================
 // Context Menu for Manual Capture

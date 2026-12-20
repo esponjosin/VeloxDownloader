@@ -2,6 +2,13 @@
 
 A small maintenance patch focused on reliability, current dependencies and faster builds.
 
+> **Important for browser capture:** turn off your browser's download-location dialog before using the extension. If **Ask where to save each file before downloading** (Chrome, Chromium, Edge, Brave) or **Always ask you where to save files** (Firefox) is enabled, captured downloads can fail or get stuck reopening the Save As dialog.
+>
+> - Chrome / Chromium: `chrome://settings/downloads`
+> - Microsoft Edge: `edge://settings/downloads` (also disable **Ask me what to do with each download** if present)
+> - Brave: `brave://settings/downloads`
+> - Firefox: `about:preferences#general` -> **Downloads** -> select **Save files to**
+
 ### Fixes
 - **Firefox downloads:** captured downloads now wait for Firefox to report their real size instead of being accepted with an unknown size, improving reliability for large files.
 - Fixed the **With error** filter so it matches all failed statuses.

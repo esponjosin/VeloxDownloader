@@ -126,6 +126,7 @@ jobs:
           path: |
             dist/velox-downloader-*-${{ matrix.asset }}.tar.zst
             dist/velox-downloader-setup-${{ matrix.asset }}*
+            dist/meta-${{ matrix.asset }}.json
           retention-days: 7
           if-no-files-found: error
 

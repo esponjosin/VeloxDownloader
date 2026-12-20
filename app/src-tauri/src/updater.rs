@@ -561,7 +561,9 @@ pub fn spawn_update_installer() -> Result<(), String> {
     let pid = std::process::id().to_string();
     std::process::Command::new(&installer)
         .args(["--update", "--wait-pid", &pid, "--launch"])
-        .current_dir(dir)
+        // Keep the installer's cwd outside the install folder so Windows does not
+        // lock the directory and block the update swap.
+        .current_dir(std::env::temp_dir())
         .spawn()
         .map_err(|e| format!("Could not launch update installer: {e}"))?;
     Ok(())

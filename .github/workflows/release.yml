@@ -157,7 +157,7 @@ jobs:
           RELEASE_NOTES: |
             Velox Downloader ${{ env.RELEASE_TAG }}.
 
-            If you are updating from v0.1.0 (old NSIS installer), download and run the new Setup once to migrate. After that, updates are applied automatically from inside the app.
+            If you are updating from v0.1.0 (old NSIS installer), download and run the new Setup once to migrate. If you are updating from v0.3.0 on Windows and the installer says a file is in use, download and run the Windows Setup once. After that, updates are applied automatically from inside the app.
         run: |
           node scripts/make-manifest.mjs "$RELEASE_TAG"
           npx --yes @tauri-apps/cli@2.11.2 signer sign dist/manifest.json
@@ -174,6 +174,12 @@ jobs:
           cat > release-notes.md <<EOF
           ## Velox Downloader $RELEASE_TAG
 
+          EOF
+          if [[ -f RELEASE_NOTES.md ]]; then
+            cat RELEASE_NOTES.md >> release-notes.md
+            echo >> release-notes.md
+          fi
+          cat >> release-notes.md <<EOF
           ### Downloads
           - **Windows Setup:** \`velox-downloader-setup-windows-x64.exe\`
           - **Linux Setup:** \`velox-downloader-setup-linux-x64\` (run \`chmod +x velox-downloader-setup-linux-x64\` before launching)
@@ -182,6 +188,9 @@ jobs:
 
           ### Updating from v0.1.0
           v0.1.0 used the old NSIS installer and updater. Download and run the new Setup **once** to migrate; from v0.2.0 onward Velox Downloader updates itself from inside the app.
+
+          ### Updating from v0.3.0 on Windows
+          The v0.3.0 updater could stop with a message saying the installation folder is in use. If that happens, download and run the Windows Setup **once**; this installs the fixed updater and future updates will work from inside the app.
 
           ### Notes
           - On Windows, SmartScreen may warn about an unknown publisher. Choose **More info → Run anyway**.

@@ -95,6 +95,7 @@ fn schedule_cleanup(args: &CliArgs) {
         );
         let _ = std::process::Command::new("cmd")
             .args(["/C", &command])
+            .current_dir(std::env::temp_dir())
             .creation_flags(CREATE_NO_WINDOW)
             .spawn();
     }
@@ -125,6 +126,9 @@ fn relocate_if_needed(args: &CliArgs) -> anyhow::Result<Option<i32>> {
     command.args(std::env::args().skip(1));
     command.arg("--relocated");
     command.arg("--cleanup-dir").arg(&temp_dir);
+    // Never inherit a working directory inside the install folder: Windows keeps
+    // a handle on it and blocks renaming the folder during the update swap.
+    command.current_dir(&temp_dir);
 
     if args.silent {
         let status = command.status()?;
@@ -141,6 +145,15 @@ fn relocate_if_needed(args: &CliArgs) -> anyhow::Result<Option<i32>> {
 #[cfg(not(target_os = "windows"))]
 fn relocate_if_needed(_args: &CliArgs) -> anyhow::Result<Option<i32>> {
     Ok(None)
+}
+
+fn ensure_cwd_outside_install_dir() {
+    let Ok(cwd) = std::env::current_dir() else {
+        return;
+    };
+    if process::path_is_inside(&cwd, &paths::install_dir()) {
+        let _ = std::env::set_current_dir(std::env::temp_dir());
+    }
 }
 
 fn run_silent(state: Arc<AppState>, args: &CliArgs) -> i32 {
@@ -179,6 +192,7 @@ fn run_silent(state: Arc<AppState>, args: &CliArgs) -> i32 {
 }
 
 fn main() {
+    ensure_cwd_outside_install_dir();
     let args = CliArgs::parse(std::env::args().skip(1));
     logging::init(&paths::log_file());
 

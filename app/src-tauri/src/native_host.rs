@@ -48,6 +48,15 @@ pub fn register_current_exe() -> io::Result<()> {
 }
 
 #[cfg(target_os = "windows")]
+fn hidden_command(program: &str) -> std::process::Command {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut command = std::process::Command::new(program);
+    command.creation_flags(CREATE_NO_WINDOW);
+    command
+}
+
+#[cfg(target_os = "windows")]
 pub fn register_for(app_exe: &Path) -> io::Result<()> {
     let app_dir = config_dir()?;
     std::fs::create_dir_all(&app_dir)?;
@@ -72,7 +81,7 @@ pub fn register_for(app_exe: &Path) -> io::Result<()> {
     )?;
 
     let register = |browser: &str, manifest: &Path| {
-        let _ = std::process::Command::new("reg")
+        let _ = hidden_command("reg")
             .arg("add")
             .arg(format!(
                 "HKCU\\Software\\{}\\NativeMessagingHosts\\{NATIVE_HOST_NAME}",
@@ -135,7 +144,7 @@ pub fn register_for(_app_exe: &Path) -> io::Result<()> {
 #[cfg(target_os = "windows")]
 pub fn unregister() -> io::Result<()> {
     for browser in ["Google\\Chrome", "Microsoft\\Edge", "Mozilla"] {
-        let _ = std::process::Command::new("reg")
+        let _ = hidden_command("reg")
             .args([
                 "delete",
                 &format!("HKCU\\Software\\{}\\NativeMessagingHosts\\{NATIVE_HOST_NAME}", browser),
@@ -210,7 +219,7 @@ pub fn check_status() -> String {
     #[cfg(target_os = "windows")]
     {
         for browser in ["Google\\Chrome", "Microsoft\\Edge", "Mozilla"] {
-            let result = std::process::Command::new("reg")
+            let result = hidden_command("reg")
                 .args([
                     "query",
                     &format!("HKCU\\Software\\{}\\NativeMessagingHosts\\{NATIVE_HOST_NAME}", browser),

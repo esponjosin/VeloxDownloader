@@ -72,9 +72,7 @@ pub fn desktop_shortcut_exists() -> bool {
 pub fn launch_app(app_exe: &Path) -> Result<()> {
     use anyhow::Context;
     let mut command = std::process::Command::new(app_exe);
-    if let Some(parent) = app_exe.parent() {
-        command.current_dir(parent);
-    }
+    command.current_dir(std::env::temp_dir());
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;

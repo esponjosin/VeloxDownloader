@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useCallback, createContext, useContext } from "react"
+import { AnimatePresence, motion } from "motion/react"
 import { CheckCircle, XCircle, AlertTriangle, Info, X } from "lucide-react"
 import { cn } from "../lib/utils"
 
@@ -10,7 +11,6 @@ interface Toast {
   id: string
   type: ToastType
   message: string
-  exiting?: boolean
 }
 
 interface ToastContextType {
@@ -26,29 +26,32 @@ export function useToast() {
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([])
 
+  const dismiss = useCallback((id: string) => {
+    setToasts(prev => prev.filter(t => t.id !== id))
+  }, [])
+
   const addToast = useCallback((type: ToastType, message: string) => {
     const id = Math.random().toString(36).substring(7)
-    setToasts(prev => [...prev, { id, type, message }])
+    setToasts(prev => [...prev.slice(-3), { id, type, message }])
     // Auto-dismiss after 4 seconds
-    setTimeout(() => {
-      setToasts(prev => prev.map(t => t.id === id ? { ...t, exiting: true } : t))
-      setTimeout(() => {
-        setToasts(prev => prev.filter(t => t.id !== id))
-      }, 200)
-    }, 4000)
-  }, [])
+    setTimeout(() => dismiss(id), 4000)
+  }, [dismiss])
 
   return (
     <ToastContext.Provider value={{ toast: addToast }}>
       {children}
       {/* Toast container */}
-      <div className="fixed bottom-4 right-4 z-[200] flex flex-col gap-2 pointer-events-none">
-        {toasts.map(t => (
-          <ToastItem key={t.id} toast={t} onDismiss={() => {
-            setToasts(prev => prev.map(x => x.id === t.id ? { ...x, exiting: true } : x))
-            setTimeout(() => setToasts(prev => prev.filter(x => x.id !== t.id)), 200)
-          }} />
-        ))}
+      <div
+        className="fixed bottom-4 right-4 z-[200] flex flex-col gap-2 pointer-events-none"
+        role="region"
+        aria-live="polite"
+        aria-label="Notifications"
+      >
+        <AnimatePresence initial={false}>
+          {toasts.map(t => (
+            <ToastItem key={t.id} toast={t} onDismiss={() => dismiss(t.id)} />
+          ))}
+        </AnimatePresence>
       </div>
     </ToastContext.Provider>
   )
@@ -64,27 +67,36 @@ function ToastItem({ toast: t, onDismiss }: { toast: Toast, onDismiss: () => voi
   const Icon = icons[t.type]
 
   const colors = {
-    success: "border-icon-cyan/30 bg-icon-cyan/10 text-icon-cyan",
-    error: "border-icon-purple/30 bg-icon-purple/10 text-icon-purple",
-    warning: "border-yellow-500/30 bg-yellow-500/10 text-yellow-400",
+    success: "border-icon-green/30 bg-icon-green/10 text-icon-green",
+    error: "border-destructive/30 bg-destructive/10 text-destructive",
+    warning: "border-icon-amber/30 bg-icon-amber/10 text-icon-amber",
     info: "border-primary/30 bg-primary/10 text-primary",
   }
 
   return (
-    <div
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: 16, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, x: 24, scale: 0.96, transition: { duration: 0.16 } }}
+      transition={{ type: "spring", stiffness: 420, damping: 32, mass: 0.8 }}
+      role={t.type === "error" ? "alert" : "status"}
       className={cn(
         "pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl border backdrop-blur-lg shadow-2xl min-w-[280px] max-w-[400px]",
-        "animate-slide-up transition-all duration-200",
-        t.exiting && "opacity-0 translate-x-4",
         colors[t.type]
       )}
-      style={{ background: "rgba(22, 24, 28, 0.92)" }}
+      style={{ background: "rgba(8, 9, 12, 0.94)" }}
     >
       <Icon className="h-4 w-4 shrink-0" />
-      <span className="text-sm font-medium flex-1">{t.message}</span>
-      <button onClick={onDismiss} className="text-muted-foreground hover:text-white shrink-0 p-0.5">
+      <span className="text-sm font-medium flex-1 text-foreground">{t.message}</span>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label="Dismiss notification"
+        className="text-muted-foreground hover:text-white shrink-0 p-0.5 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      >
         <X className="h-3.5 w-3.5" />
       </button>
-    </div>
+    </motion.div>
   )
 }

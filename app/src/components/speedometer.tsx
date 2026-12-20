@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { motion } from 'motion/react'
 import { invoke } from '@tauri-apps/api/core'
 import {
   Select,
@@ -122,7 +123,10 @@ export default function SpeedWidget({ entries, onSpeedChange }: SpeedWidgetProps
   )
 
   return (
-    <div
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ type: "spring", stiffness: 420, damping: 36, mass: 0.8 }}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       className={clsx(
@@ -141,10 +145,14 @@ export default function SpeedWidget({ entries, onSpeedChange }: SpeedWidgetProps
       <div className="flex items-center gap-2">
         <div className="relative">
           <Zap className="h-4 w-4 text-icon-cyan" />
-          <div className={clsx(
-            "absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full",
-            activeCount > 0 ? "bg-icon-cyan" : "bg-muted"
-          )} />
+          <motion.div
+            className={clsx(
+              "absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full",
+              activeCount > 0 ? "bg-icon-cyan" : "bg-muted"
+            )}
+            animate={activeCount > 0 ? { scale: [1, 1.35, 1], opacity: [1, 0.65, 1] } : { scale: 1, opacity: 1 }}
+            transition={activeCount > 0 ? { repeat: Infinity, duration: 1.6, ease: "easeInOut" } : { duration: 0.2 }}
+          />
         </div>
         <span className="text-sm font-medium text-icon-cyan whitespace-nowrap">
           {formatSpeedValue(speed)}
@@ -185,6 +193,6 @@ export default function SpeedWidget({ entries, onSpeedChange }: SpeedWidgetProps
           </SelectContent>
         </Select>
       </div>
-    </div>
+    </motion.div>
   )
 }

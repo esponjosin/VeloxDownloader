@@ -7,6 +7,10 @@ export default {
   darkMode: ["class"],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ['Outfit', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+        mono: ['JetBrains Mono', 'Courier New', 'Courier', 'monospace'],
+      },
       colors: {
         background: '#030304',
         foreground: '#F4F5F6',

@@ -632,6 +632,10 @@ pub async fn apply_update(app: AppHandle) -> Result<(), String> {
         return Err("No update is ready to apply".to_string());
     };
     log::info!("Applying update to version {}", version);
+    {
+        let state = app.state::<std::sync::Arc<crate::AppState>>();
+        crate::notify_app_closing(&state, "update");
+    }
     spawn_update_installer()?;
     app.exit(0);
     Ok(())
@@ -666,7 +670,7 @@ mod tests {
         assert!(manifest.is_newer_than("0.1.0"));
         assert!(manifest.is_newer_than("0.2.0-rc.2"));
         assert!(!manifest.is_newer_than("0.2.0"));
-        assert!(!manifest.is_newer_than("0.3.0"));
+        assert!(!manifest.is_newer_than("0.3.1"));
     }
 
     #[test]

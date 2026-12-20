@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Zap } from 'lucide-react'
+import { Button } from '../components/Button'
+import { CheckboxOption } from '../components/CheckboxOption'
 
 interface WelcomeScreenProps {
   mode: 'install' | 'update'
@@ -24,13 +26,14 @@ export function WelcomeScreen({
   const isUpdate = mode === 'update'
 
   return (
-    <div className="flex h-full flex-col px-5 py-4 animate-fade-in">
+    <div className="flex h-full flex-col px-6 py-4 animate-fade-in">
       <div className="flex flex-1 flex-col items-center justify-center text-center">
-        <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-accent shadow-glow-cyan">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#030304" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z" />
-          </svg>
-        </div>
+        <img
+          src="/icon.png"
+          alt=""
+          draggable={false}
+          className="mb-3 h-14 w-14 select-none"
+        />
         <h2 className="text-base font-bold tracking-tight text-white">
           {isUpdate ? t('welcome.updateTitle') : t('welcome.title')}
         </h2>
@@ -39,34 +42,23 @@ export function WelcomeScreen({
         </p>
       </div>
 
-      <div className="mb-3 grid grid-cols-1 gap-1.5">
-        <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-white/[0.05] bg-card/70 px-3 py-2 transition-colors hover:border-primary/25 hover:bg-white/[0.03]">
-          <input
-            type="checkbox"
-            checked={createDesktop}
-            onChange={(e) => onChangeCreateDesktop(e.target.checked)}
-            className="h-3.5 w-3.5 rounded"
-          />
-          <span className="text-xs font-medium text-white/90">{t('welcome.desktopShortcut')}</span>
-        </label>
-        <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-white/[0.05] bg-card/70 px-3 py-2 transition-colors hover:border-primary/25 hover:bg-white/[0.03]">
-          <input
-            type="checkbox"
-            checked={launchAfter}
-            onChange={(e) => onChangeLaunchAfter(e.target.checked)}
-            className="h-3.5 w-3.5 rounded"
-          />
-          <span className="text-xs font-medium text-white/90">{t('welcome.launchAfter')}</span>
-        </label>
+      <div className="mb-3 grid grid-cols-1 gap-2">
+        <CheckboxOption
+          label={t('welcome.desktopShortcut')}
+          checked={createDesktop}
+          onChange={onChangeCreateDesktop}
+        />
+        <CheckboxOption
+          label={t('welcome.launchAfter')}
+          checked={launchAfter}
+          onChange={onChangeLaunchAfter}
+        />
       </div>
 
-      <button
-        onClick={onInstall}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-primary to-accent py-2.5 text-sm font-bold text-black shadow-glow-cyan transition-transform duration-150 hover:scale-[1.01] active:scale-[0.98]"
-      >
+      <Button size="lg" onClick={onInstall} className="w-full">
         <Zap className="h-4 w-4" fill="currentColor" />
         {isUpdate ? t('welcome.update') : t('welcome.install')}
-      </button>
+      </Button>
     </div>
   )
 }

@@ -1,4 +1,4 @@
-/* Velox Downloader V2 - Popup Styles
+/* Velox Downloader - Popup Styles
    Matches desktop app design language */
 
 body {
@@ -6,7 +6,7 @@ body {
   height: 400px;
   margin: 0;
   padding: 0;
-  background-color: #0A0B10;
+  background-color: #030304;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
     'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
     sans-serif;

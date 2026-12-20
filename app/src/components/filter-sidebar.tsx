@@ -2,6 +2,7 @@
 
 import { useTranslation } from 'react-i18next'
 import React, { useCallback, memo } from "react"
+import { motion } from "motion/react"
 import { Button } from "./ui/button"
 
 import {
@@ -49,11 +50,12 @@ const FilterButton = memo(function FilterButton({
   return (
     <Button
       onClick={onClick}
+      aria-pressed={isActive}
       className={cn(
         "w-full justify-start px-3 py-2.5 h-auto rounded-xl group border font-medium overflow-hidden relative",
-        "transition-all duration-200 ease-out active:scale-[0.98]",
+        "transition-all duration-200 ease-out active:scale-[0.98] focus-visible:ring-offset-0",
         isActive
-          ? "bg-primary/12 border-primary/25 text-white"
+          ? "border-transparent bg-transparent text-white"
           /* Hover totalmente neutro: fondo blanco sutil y borde gris claro, sin rastro de turquesa */
           : "bg-zinc-950/50 border-white/[0.02] text-slate-200 hover:text-white hover:bg-white/[0.08] hover:border-white/15 hover:translate-x-[4px]"
       )}
@@ -61,10 +63,18 @@ const FilterButton = memo(function FilterButton({
         contain: "layout style paint"
       }}
     >
+      {isActive && (
+        <motion.span
+          layoutId="filter-active-bg"
+          className="absolute inset-0 rounded-xl bg-primary/[0.12] border border-primary/25 shadow-[0_0_16px_rgba(0,229,255,0.08)]"
+          transition={{ type: "spring", stiffness: 520, damping: 40, mass: 0.7 }}
+        />
+      )}
+
       {/* Modern Circular Icon Container */}
       <div
         className={cn(
-          "w-8.5 h-8.5 rounded-lg flex items-center justify-center mr-3 shrink-0 relative transition-all duration-200",
+          "w-8 h-8 rounded-lg flex items-center justify-center mr-3 shrink-0 relative z-10 transition-all duration-200",
           isActive
             ? "bg-primary/15 text-primary"
             : "bg-white/[0.04] text-slate-300 group-hover:bg-white/[0.1] group-hover:text-white"
@@ -79,7 +89,7 @@ const FilterButton = memo(function FilterButton({
       </div>
 
       {/* Label and Active Status Glow */}
-      <div className="flex flex-1 items-center justify-between min-w-0">
+      <div className="relative z-10 flex flex-1 items-center justify-between min-w-0">
         <span
           className={cn(
             "text-xs leading-none tracking-[0.01em] font-medium transition-colors duration-200 flex-1 text-left",
@@ -209,7 +219,7 @@ export function FilterSidebar({
         <div className="flex items-center justify-center gap-2 text-[12px]">
           <div className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />
           <span className="text-muted-foreground font-semibold">
-            <span className="text-white">Velox Downloader</span> v2.0
+            <span className="text-white">Velox Downloader</span>
           </span>
         </div>
       </div>

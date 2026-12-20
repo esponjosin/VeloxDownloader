@@ -5,28 +5,17 @@ use std::path::{Path, PathBuf};
 pub const NATIVE_HOST_NAME: &str = "com.velox.downloader";
 const V1_EXTENSION_ID: &str = "denchmdangcaaghjoffnpincbhbfgjmk";
 const V2_EXTENSION_ID: &str = "cbfpdonghfmphhkgeffddlkglkkgjen";
+const V3_EXTENSION_ID: &str = "kbdkkflcgmgmcchhdcbkpphhmdobnpim";
 const FIREFOX_EXTENSIONS: [&str; 1] = ["velox@downloader.esponjosin"];
 
 fn chrome_origins() -> Vec<String> {
     vec![
         format!("chrome-extension://{V1_EXTENSION_ID}/"),
         format!("chrome-extension://{V2_EXTENSION_ID}/"),
-        format!("chrome-extension://kbdkkflcgmgmcchhdcbkpphhmdobnpim/"),
+        format!("chrome-extension://{V3_EXTENSION_ID}/"),
     ]
 }
 
-fn merged_manifest(app_exe: &Path) -> Value {
-    json!({
-        "name": NATIVE_HOST_NAME,
-        "description": "VeloxDownloader Native Messaging Host",
-        "path": app_exe.to_string_lossy(),
-        "type": "stdio",
-        "allowed_origins": chrome_origins(),
-        "allowed_extensions": FIREFOX_EXTENSIONS,
-    })
-}
-
-#[cfg(target_os = "linux")]
 fn chrome_manifest(app_exe: &Path) -> Value {
     json!({
         "name": NATIVE_HOST_NAME,
@@ -37,7 +26,6 @@ fn chrome_manifest(app_exe: &Path) -> Value {
     })
 }
 
-#[cfg(target_os = "linux")]
 fn firefox_manifest(app_exe: &Path) -> Value {
     json!({
         "name": NATIVE_HOST_NAME,
@@ -63,23 +51,49 @@ pub fn register_current_exe() -> io::Result<()> {
 pub fn register_for(app_exe: &Path) -> io::Result<()> {
     let app_dir = config_dir()?;
     std::fs::create_dir_all(&app_dir)?;
-    let json_path = app_dir.join("com.velox.downloader-host.json");
-    std::fs::write(&json_path, serde_json::to_string_pretty(&merged_manifest(app_exe))?)?;
 
-    let json_path_str = json_path.to_string_lossy().to_string();
-    for browser in ["Google\\Chrome", "Mozilla", "Microsoft\\Edge"] {
+    // Firefox rejects manifests that contain "allowed_origins", while Chromium
+    // browsers reject "allowed_extensions". Keep one manifest per browser family.
+    // Both browsers expect the file to be named after the host, so each family
+    // gets its own folder.
+    let chrome_dir = app_dir.join("chrome");
+    let firefox_dir = app_dir.join("firefox");
+    std::fs::create_dir_all(&chrome_dir)?;
+    std::fs::create_dir_all(&firefox_dir)?;
+    let chrome_path = chrome_dir.join(format!("{NATIVE_HOST_NAME}.json"));
+    let firefox_path = firefox_dir.join(format!("{NATIVE_HOST_NAME}.json"));
+    std::fs::write(
+        &chrome_path,
+        serde_json::to_string_pretty(&chrome_manifest(app_exe))?,
+    )?;
+    std::fs::write(
+        &firefox_path,
+        serde_json::to_string_pretty(&firefox_manifest(app_exe))?,
+    )?;
+
+    let register = |browser: &str, manifest: &Path| {
         let _ = std::process::Command::new("reg")
-            .args([
-                "add",
-                &format!("HKCU\\Software\\{}\\NativeMessagingHosts\\{NATIVE_HOST_NAME}", browser),
-                "/ve",
-                "/d",
-                &json_path_str,
-                "/f",
-            ])
+            .arg("add")
+            .arg(format!(
+                "HKCU\\Software\\{}\\NativeMessagingHosts\\{NATIVE_HOST_NAME}",
+                browser
+            ))
+            .arg("/ve")
+            .arg("/d")
+            .arg(manifest)
+            .arg("/f")
             .output();
+    };
+    for browser in ["Google\\Chrome", "Microsoft\\Edge"] {
+        register(browser, &chrome_path);
     }
-    log::info!("Registered native messaging host at {}", json_path_str);
+    register("Mozilla", &firefox_path);
+
+    log::info!(
+        "Registered native messaging hosts at {} and {}",
+        chrome_path.display(),
+        firefox_path.display()
+    );
     Ok(())
 }
 
@@ -120,7 +134,7 @@ pub fn register_for(_app_exe: &Path) -> io::Result<()> {
 
 #[cfg(target_os = "windows")]
 pub fn unregister() -> io::Result<()> {
-    for browser in ["Google\\Chrome", "Mozilla", "Microsoft\\Edge"] {
+    for browser in ["Google\\Chrome", "Microsoft\\Edge", "Mozilla"] {
         let _ = std::process::Command::new("reg")
             .args([
                 "delete",
@@ -130,7 +144,17 @@ pub fn unregister() -> io::Result<()> {
             .output();
     }
     if let Ok(app_dir) = config_dir() {
-        let _ = std::fs::remove_file(app_dir.join("com.velox.downloader-host.json"));
+        for file in [
+            app_dir.join("chrome").join(format!("{NATIVE_HOST_NAME}.json")),
+            app_dir.join("firefox").join(format!("{NATIVE_HOST_NAME}.json")),
+            // Manifests written by older versions.
+            app_dir.join("com.velox.downloader-host.json"),
+            app_dir.join("com.velox.downloader-firefox.json"),
+        ] {
+            let _ = std::fs::remove_file(file);
+        }
+        let _ = std::fs::remove_dir(app_dir.join("chrome"));
+        let _ = std::fs::remove_dir(app_dir.join("firefox"));
     }
     Ok(())
 }
@@ -169,20 +193,23 @@ pub fn unregister() -> io::Result<()> {
 
 pub fn check_status() -> String {
     let mut output = String::new();
-    let manifest_path = config_dir()
-        .map(|d| d.join("com.velox.downloader-host.json"))
-        .unwrap_or_else(|_| PathBuf::from("com.velox.downloader-host.json"));
-    output.push_str(&format!("Manifest path: {}\n", manifest_path.display()));
-    output.push_str(&format!("Manifest exists: {}\n", manifest_path.exists()));
-    if manifest_path.exists() {
-        if let Ok(content) = std::fs::read_to_string(&manifest_path) {
-            output.push_str(&format!("Manifest content:\n{content}\n"));
+    let app_dir = config_dir().unwrap_or_else(|_| PathBuf::from("."));
+    for (label, browser) in [("Chrome/Edge", "chrome"), ("Firefox", "firefox")] {
+        let manifest_path = app_dir
+            .join(browser)
+            .join(format!("{NATIVE_HOST_NAME}.json"));
+        output.push_str(&format!("{label} manifest path: {}\n", manifest_path.display()));
+        output.push_str(&format!("{label} manifest exists: {}\n", manifest_path.exists()));
+        if manifest_path.exists() {
+            if let Ok(content) = std::fs::read_to_string(&manifest_path) {
+                output.push_str(&format!("{label} manifest content:\n{content}\n"));
+            }
         }
     }
 
     #[cfg(target_os = "windows")]
     {
-        for browser in ["Google\\Chrome", "Mozilla", "Microsoft\\Edge"] {
+        for browser in ["Google\\Chrome", "Microsoft\\Edge", "Mozilla"] {
             let result = std::process::Command::new("reg")
                 .args([
                     "query",
@@ -217,4 +244,21 @@ pub fn check_status() -> String {
         }
     }
     output
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn manifests_are_browser_specific() {
+        let exe = Path::new("/opt/velox-downloader");
+        let chrome = chrome_manifest(exe);
+        assert_eq!(chrome["allowed_origins"].as_array().unwrap().len(), 3);
+        assert!(chrome.get("allowed_extensions").is_none());
+
+        let firefox = firefox_manifest(exe);
+        assert_eq!(firefox["allowed_extensions"].as_array().unwrap().len(), 1);
+        assert!(firefox.get("allowed_origins").is_none());
+    }
 }

@@ -1,6 +1,8 @@
 {
   "header": {
-    "language": "Language"
+    "language": "Language",
+    "minimize": "Minimize",
+    "close": "Close"
   },
   "welcome": {
     "title": "Welcome to Velox Downloader",

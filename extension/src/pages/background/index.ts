@@ -3,6 +3,7 @@
 // Persistent native connection + capture filter system
 // ============================================================
 
+import { downloads } from 'webextension-polyfill';
 import { getStoredLang, translate } from '../../i18n';
 
 console.log('Velox Downloader V2 - Background script loaded');
@@ -20,14 +21,72 @@ interface VeloxConfig {
   captureAll: boolean; // Retained for backwards compatibility but unused
 }
 
-interface DownloadItem {
+export type DownloadState = "in_progress" | "interrupted" | "complete";
+
+export interface DownloadItem {
   id?: number;
   url?: string;
   filename?: string;
   mime?: string;
   totalBytes?: number;
+  fileSize?: number;
   referrer?: string;
   finalUrl?: string;
+  state?: DownloadState;
+  startTime?: string;
+  bytesReceived?: number;
+  endTime?: string;
+  paused?: boolean;
+  canResume?: boolean;
+  error?: string;
+  incognito?: boolean;
+  cookieStoreId?: string;
+}
+
+export interface StringDelta {
+  previous?: string;
+  current?: string;
+}
+
+export interface NumberDelta {
+  previous?: number;
+  current?: number;
+}
+
+export interface BooleanDelta {
+  previous?: boolean;
+  current?: boolean;
+}
+
+export interface DownloadDelta {
+  id: number;
+  url?: StringDelta;
+  finalUrl?: StringDelta;
+  filename?: StringDelta;
+  danger?: StringDelta;
+  mime?: StringDelta;
+  startTime?: StringDelta;
+  endTime?: StringDelta;
+  state?: {
+    previous?: DownloadState;
+    current?: DownloadState;
+  };
+  canResume?: BooleanDelta;
+  paused?: BooleanDelta;
+  error?: StringDelta;
+  totalBytes?: NumberDelta;
+  fileSize?: NumberDelta;
+  exists?: BooleanDelta;
+}
+
+export interface CaptureDecision {
+  capture: boolean;
+  reason?: string;
+  domain: string;
+}
+
+interface SessionStorageData {
+  seenIds?: number[];
 }
 
 interface StatsData {
@@ -56,13 +115,28 @@ const DEFAULT_STATS: StatsData = {
   domains: [],
 };
 
+const EXTENSION_START_TIME = Date.now() - 5000;
+const MIN_SIZE_BYTES = 5 * 1024 * 1024;
+const pendingSizeIds = new Set<number>();
+
 // ============================================================
 // Storage Keys
 // ============================================================
 
 const CONFIG_KEY = 'velox_config';
 const STATS_KEY = 'velox_stats';
+const PENDING_DOWNLOADS_KEY = 'velox_pending_downloads';
 const NATIVE_APP_ID = 'com.velox.downloader';
+
+interface PendingNativeDownload {
+  id: string;
+  url: string;
+  filename?: string;
+  referrer?: string;
+  browserDownloadId?: number;
+  state?: 'waiting' | 'canceling' | 'canceled';
+  createdAt: number;
+}
 
 // ============================================================
 // Persistent Native Messaging Port
@@ -73,8 +147,237 @@ let pendingRequests = new Map<string, (response: any) => void>();
 let requestIdCounter = 0;
 let cachedConfig: VeloxConfig | null = null;
 
-// Bypass URLs cache for rejected downloads
+// Intercepted downloads sent to Velox that are not settled (accepted/rejected) yet.
+let pendingNativeDownloads = new Map<string, PendingNativeDownload>();
+let pendingDownloadsLoaded: Promise<void> | null = null;
+const resumingPendingIds = new Set<string>();
+const handledPendingIds = new Set<string>();
+const cancelOperations = new Map<string, Promise<void>>();
+let lastNativeMessageAt = Date.now();
+let nativeWatchdogTimer: ReturnType<typeof setInterval> | null = null;
+let nativeWatchdogBusy = false;
+
+// Bypass URLs cache for rejected/resumed downloads
 const bypassUrls = new Set<string>();
+
+async function ensurePendingDownloadsLoaded(): Promise<void> {
+  if (!pendingDownloadsLoaded) {
+    pendingDownloadsLoaded = (async () => {
+      try {
+        const stored = await browser.storage.session.get(PENDING_DOWNLOADS_KEY);
+        const items = stored[PENDING_DOWNLOADS_KEY] as PendingNativeDownload[] | undefined;
+        if (Array.isArray(items)) {
+          for (const item of items) {
+            if (item?.id && item.url && !pendingNativeDownloads.has(item.id)) {
+              pendingNativeDownloads.set(item.id, item);
+            }
+          }
+        }
+      } catch (error) {
+        console.warn('Failed to load pending native downloads:', error);
+      }
+    })();
+  }
+  return pendingDownloadsLoaded;
+}
+
+async function savePendingNativeDownloads(): Promise<void> {
+  try {
+    await browser.storage.session.set({
+      [PENDING_DOWNLOADS_KEY]: Array.from(pendingNativeDownloads.values()),
+    });
+  } catch (error) {
+    console.warn('Failed to save pending native downloads:', error);
+  }
+}
+
+const PENDING_HEARTBEAT_TIMEOUT_MS = 10000;
+
+function stopPendingWatchdogIfIdle(): void {
+  if (pendingNativeDownloads.size === 0 && nativeWatchdogTimer) {
+    clearInterval(nativeWatchdogTimer);
+    nativeWatchdogTimer = null;
+  }
+}
+
+function ensurePendingWatchdog(): void {
+  if (nativeWatchdogTimer) return;
+  nativeWatchdogTimer = setInterval(() => { void checkPendingWatchdog(); }, 3000);
+}
+
+async function checkPendingWatchdog(): Promise<void> {
+  await ensurePendingDownloadsLoaded();
+  if (pendingNativeDownloads.size === 0) {
+    stopPendingWatchdogIfIdle();
+    return;
+  }
+  if (nativeWatchdogBusy) return;
+  if (Date.now() - lastNativeMessageAt < PENDING_HEARTBEAT_TIMEOUT_MS) return;
+  nativeWatchdogBusy = true;
+  try {
+    const port = nativePort;
+    if (!port) {
+      const snapshot = Array.from(pendingNativeDownloads.values());
+      await resumeAllPendingDownloads('native port unavailable', snapshot);
+      stopPendingWatchdogIfIdle();
+      return;
+    }
+    const response = await sendViaPort({ type: 'ping' }, 2500);
+    if (response && response.success === true) {
+      lastNativeMessageAt = Date.now();
+      return;
+    }
+    if (nativePort === port) {
+      finishNativeSession(port, 'app not responding', 'heartbeat ping failed');
+    }
+  } finally {
+    nativeWatchdogBusy = false;
+  }
+}
+
+function finishNativeSession(port: any | null, errorReason: string, logReason: string): void {
+  if (port != null && nativePort !== port) return;
+  console.log('native session ended:', logReason);
+  const deadPort = nativePort;
+  nativePort = null;
+  const snapshot = Array.from(pendingNativeDownloads.values());
+  for (const [, resolve] of pendingRequests) {
+    resolve({ success: false, error: errorReason });
+  }
+  pendingRequests.clear();
+  if (deadPort) {
+    try { deadPort.disconnect(); } catch { /* ignore */ }
+  }
+  void resumeAllPendingDownloads(errorReason, snapshot);
+}
+
+async function registerPendingDownload(record: PendingNativeDownload): Promise<void> {
+  await ensurePendingDownloadsLoaded();
+  pendingNativeDownloads.set(record.id, record);
+  lastNativeMessageAt = Date.now();
+  ensurePendingWatchdog();
+  await savePendingNativeDownloads();
+}
+
+async function unregisterPendingDownload(id: string): Promise<void> {
+  await ensurePendingDownloadsLoaded();
+  if (pendingNativeDownloads.delete(id)) {
+    await savePendingNativeDownloads();
+  }
+  stopPendingWatchdogIfIdle();
+}
+
+async function cancelBrowserOriginal(browserDownloadId: number): Promise<void> {
+  try {
+    await browser.downloads.cancel(browserDownloadId);
+  } catch { /* already cancelled */ }
+  try {
+    await browser.downloads.erase({ id: browserDownloadId });
+  } catch { /* already erased */ }
+}
+
+async function finishAcceptedDownloads(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await ensurePendingDownloadsLoaded();
+  let changed = false;
+  for (const id of ids) {
+    if (handledPendingIds.has(id)) continue;
+    handledPendingIds.add(id);
+    const record = pendingNativeDownloads.get(id);
+    if (!record) continue;
+    pendingNativeDownloads.delete(id);
+    changed = true;
+    if (record.browserDownloadId != null) {
+      const op = cancelOperations.get(id);
+      if (op) {
+        try { await op; } catch { /* ignore */ }
+      } else if (record.state !== 'canceled') {
+        await cancelBrowserOriginal(record.browserDownloadId);
+      }
+    }
+  }
+  if (changed) await savePendingNativeDownloads();
+  stopPendingWatchdogIfIdle();
+}
+
+async function resumePendingDownload(record: PendingNativeDownload, reason: string, force = false): Promise<void> {
+  await ensurePendingDownloadsLoaded();
+  if (resumingPendingIds.has(record.id) || handledPendingIds.has(record.id)) return;
+  const existed = pendingNativeDownloads.delete(record.id);
+  if (!existed && !force) return;
+  handledPendingIds.add(record.id);
+  resumingPendingIds.add(record.id);
+  if (existed) await savePendingNativeDownloads();
+  stopPendingWatchdogIfIdle();
+
+  console.log(`Resuming pending download in browser (${reason}):`, record.url);
+
+  const state = record.state ?? 'waiting';
+
+  try {
+    if (record.browserDownloadId != null) {
+      if (state === 'canceling') {
+        const op = cancelOperations.get(record.id);
+        if (op) {
+          try { await op; } catch { /* ignore */ }
+        } else {
+          // The extension worker restarted mid-cancel: finish cancelling the old entry.
+          await cancelBrowserOriginal(record.browserDownloadId);
+        }
+        // Old browser entry is cancelled/erased -> start a fresh download below.
+      } else if (state === 'waiting') {
+        // The app never acknowledged the capture (or the channel dropped before cancelling):
+        // the original browser download is still the only copy, so leave it running.
+        try {
+          const results = await browser.downloads.search({ id: record.browserDownloadId });
+          const item = results?.[0];
+          if (item) {
+            if (item.state === 'complete') return;
+            if (item.state === 'interrupted' && item.canResume === false) {
+              await cancelBrowserOriginal(record.browserDownloadId);
+              // Fall through to start a fresh download.
+            } else if (item.state === 'in_progress' && !item.paused) {
+              return;
+            } else {
+              try {
+                await browser.downloads.resume(record.browserDownloadId);
+              } catch { /* cannot resume; avoid duplicating */ }
+              return;
+            }
+          }
+        } catch (error) {
+          console.warn('Could not inspect original browser download, not creating a duplicate:', error);
+          return;
+        }
+      } else {
+        // state === 'canceled': the original was cancelled/erased; start a new download.
+        try {
+          const results = await browser.downloads.search({ id: record.browserDownloadId });
+          if (results?.[0]) await cancelBrowserOriginal(record.browserDownloadId);
+        } catch { /* ignore */ }
+      }
+    }
+
+    // No original browser download, or it was cancelled/erased: start a new one.
+    bypassUrls.add(record.url);
+    try {
+      await browser.downloads.download({ url: record.url });
+    } catch (error) {
+      console.error('Failed to resume download in browser:', error);
+      bypassUrls.delete(record.url);
+    }
+  } finally {
+    resumingPendingIds.delete(record.id);
+  }
+}
+
+async function resumeAllPendingDownloads(reason: string, snapshot?: PendingNativeDownload[]): Promise<void> {
+  await ensurePendingDownloadsLoaded();
+  const records = snapshot ?? Array.from(pendingNativeDownloads.values());
+  for (const record of records) {
+    await resumePendingDownload(record, reason, true);
+  }
+}
 
 // Media detection cache: tabId → detected media items
 interface DetectedMediaItem {
@@ -121,32 +424,45 @@ function connectNative(): void {
   }
 
   try {
-    nativePort = browser.runtime.connectNative(NATIVE_APP_ID);
+    const port = browser.runtime.connectNative(NATIVE_APP_ID);
+    nativePort = port;
     console.log('connected to native app');
 
-    nativePort.onMessage.addListener((response: any) => {
-      // Route response to pending request if requestId matches
+    // En Firefox / algunos polyfills existe port.error; en Chromium va por runtime.lastError
+    if ('error' in port) {
+      (port as any).onError?.addListener?.((err: unknown) => {
+        console.warn('native port error:', err);
+      });
+    }
+
+    port.onMessage.addListener((response: any) => {
+      lastNativeMessageAt = Date.now();
       if (response?.requestId && pendingRequests.has(response.requestId)) {
         const resolve = pendingRequests.get(response.requestId)!;
         pendingRequests.delete(response.requestId);
         resolve(response);
       } else if (response?.data) {
-        // Handle spontaneous messages from the native app
         handleAppNotification(response.data);
       }
     });
 
-    nativePort.onDisconnect.addListener(() => {
-      console.log('native port disconnected');
-      nativePort = null;
-      // Reject all pending requests
-      for (const [, resolve] of pendingRequests) {
-        resolve({ success: false, error: 'disconnected' });
-      }
-      pendingRequests.clear();
-      // No auto-reconnect: the port is re-created lazily by sendViaPort() on
-      // the next captured download. Reconnecting eagerly here would keep
-      // waking up / launching the native app in the background.
+    port.onDisconnect.addListener((disconnectedPort?: any) => {
+      // Consumir lastError SIEMPRE en el primer renglón del callback
+      const chromeLastError =
+        typeof chrome !== 'undefined' ? chrome.runtime?.lastError : undefined;
+      const browserLastError = browser.runtime?.lastError;
+      const portError = disconnectedPort?.error ?? (port as any)?.error;
+
+      const reason =
+        chromeLastError?.message ??
+        browserLastError?.message ??
+        portError?.message ??
+        'disconnected';
+
+      if (nativePort !== port) return;
+      // The app closed or the native channel broke: resume every download that
+      // was never confirmed/accepted so nothing is lost in the browser.
+      finishNativeSession(port, reason, `native port disconnected: ${reason}`);
     });
   } catch (error) {
     console.error('failed to connect native:', error);
@@ -195,6 +511,16 @@ async function handleAppNotification(data: any): Promise<void> {
 
   switch (data.type) {
     case 'browser_download': {
+      if (data.id) {
+        await ensurePendingDownloadsLoaded();
+        const record = pendingNativeDownloads.get(data.id);
+        if (record) {
+          await resumePendingDownload(record, 'rejected by app');
+        }
+        // Unknown/already settled id: ignore to avoid duplicating an accepted download.
+        break;
+      }
+      // Legacy fallback for notifications without an id.
       if (data.url) {
         console.log('App requested browser fallback download for:', data.url);
         bypassUrls.add(data.url);
@@ -207,6 +533,19 @@ async function handleAppNotification(data: any): Promise<void> {
           bypassUrls.delete(data.url);
         }
       }
+      break;
+    }
+    case 'download_accepted': {
+      const ids: string[] = Array.isArray(data.ids)
+        ? data.ids.filter((id: unknown): id is string => typeof id === 'string')
+        : (typeof data.id === 'string' ? [data.id] : []);
+      await finishAcceptedDownloads(ids);
+      break;
+    }
+    case 'app_closing': {
+      // Explicit shutdown notification from the app (normal quit / update restart):
+      // resume pending downloads immediately instead of waiting for the OS to close the port.
+      finishNativeSession(null, 'app closing', `app closing (${data.reason ?? 'normal'})`);
       break;
     }
     case 'sync_blocked_domains': {
@@ -352,7 +691,11 @@ async function shouldCapture(download: DownloadItem): Promise<{
 // Send to Native App (via persistent port)
 // ============================================================
 
-async function sendToNativeApp(download: DownloadItem, pageUrl: string): Promise<boolean> {
+async function sendToNativeApp(
+  download: DownloadItem,
+  pageUrl: string,
+  browserDownloadId?: number,
+): Promise<{ success: boolean; pendingId: string }> {
   // Capture cookies for the download domain to bypass Cloudflare/auth walls
   let cookies = '';
   try {
@@ -374,10 +717,27 @@ async function sendToNativeApp(download: DownloadItem, pageUrl: string): Promise
     console.warn('Failed to capture cookies:', err);
   }
 
+  const sentUrl = download.finalUrl || download.url || '';
+  const pendingId = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+  // Track before sending so a disconnect while the request is in flight cannot lose the download.
+  await registerPendingDownload({
+    id: pendingId,
+    url: sentUrl,
+    filename: download.filename,
+    referrer: pageUrl || download.referrer,
+    browserDownloadId,
+    state: 'waiting',
+    createdAt: Date.now(),
+  });
+
   const payload = {
     type: 'new_download',
     payload: {
-      url: download.finalUrl || download.url,
+      id: pendingId,
+      url: sentUrl,
       filename: download.filename,
       mime: download.mime,
       totalBytes: download.totalBytes,
@@ -391,10 +751,11 @@ async function sendToNativeApp(download: DownloadItem, pageUrl: string): Promise
 
   const response = await sendViaPort(payload);
   if (response && (response.success === true || response.message === 'success')) {
-    return true;
+    return { success: true, pendingId };
   }
   console.log('native response:', response?.message || response);
-  return false;
+  await unregisterPendingDownload(pendingId);
+  return { success: false, pendingId };
 }
 
 // ============================================================
@@ -412,32 +773,132 @@ async function incrementStats(domain: string): Promise<void> {
 }
 
 // ============================================================
-// Download Listener - Main Filter Logic
+// Helper Functions
 // ============================================================
 
-browser.downloads.onCreated.addListener(async (download: DownloadItem) => {
+function getKnownSize(item: DownloadItem): number {
+  if (typeof item.totalBytes === "number" && item.totalBytes > 0) return item.totalBytes;
+  if (typeof item.fileSize === "number" && item.fileSize > 0) return item.fileSize;
+  return -1;
+}
+
+async function cancelCapturedBrowserDownload(browserDownloadId: number, pendingId: string): Promise<void> {
+  await ensurePendingDownloadsLoaded();
+  const record = pendingNativeDownloads.get(pendingId);
+  if (!record || handledPendingIds.has(pendingId)) {
+    // The native channel already closed/settled this download; leave the browser download as-is.
+    return;
+  }
+  record.browserDownloadId = browserDownloadId;
+  record.state = 'canceling';
+  await savePendingNativeDownloads();
+
+  const op = cancelBrowserOriginal(browserDownloadId);
+  cancelOperations.set(pendingId, op);
+  try {
+    await op;
+  } finally {
+    cancelOperations.delete(pendingId);
+  }
+  const current = pendingNativeDownloads.get(pendingId);
+  if (current) {
+    current.state = 'canceled';
+    await savePendingNativeDownloads();
+  }
+}
+
+async function processDownload(download: DownloadItem): Promise<void> {
   if (!download.id || !download.url) return;
 
-  console.log('new download detected:', download.url);
+  // Prevent duplicate processing if the background worker restarts
+  const storage = (await browser.storage.session.get("seenIds")) as SessionStorageData;
+  const seenIds: number[] = storage.seenIds ?? [];
+  if (seenIds.includes(download.id)) return;
 
-  const { capture, reason, domain } = await shouldCapture(download);
+  const { capture, reason, domain }: CaptureDecision = await shouldCapture(download);
 
   if (!capture) {
-    console.log('skipping:', reason);
+    console.log("skipping:", reason);
     return;
   }
 
-  // DownloadItem.referrer is often already available — avoid an extra tabs.query when possible
-  const pageUrl = download.referrer || await getActiveTabUrl();
-  const success = await sendToNativeApp(download, pageUrl);
+  await browser.storage.session.set({
+    seenIds: [...seenIds, download.id],
+  });
 
-  if (success) {
-    try {
-      await browser.downloads.cancel(download.id);
-      console.log('download cancelled:', download.id);
-      await incrementStats(domain);
-    } catch (error) {
-      console.error('error cancelling download:', error);
+  // DownloadItem.referrer is often already available — avoid an extra tabs.query when possible
+  const pageUrl: string = download.referrer || (await getActiveTabUrl());
+  const result = await sendToNativeApp(download, pageUrl, download.id);
+
+  if (result.success) {
+    await cancelCapturedBrowserDownload(download.id, result.pendingId);
+    await incrementStats(domain);
+  }
+}
+
+// ============================================================
+// Download Listener - Main Filter Logic
+// ============================================================
+
+browser.downloads.onCreated.addListener(async (download: DownloadItem): Promise<void> => {
+  if (!download.id || !download.url) return;
+
+  if (download.state !== "in_progress") {
+    return;
+  }
+
+  const itemStart: number = new Date(download.startTime ?? 0).getTime();
+  if (itemStart < EXTENSION_START_TIME) {
+    return;
+  }
+
+  console.log("new download detected:", download.url);
+
+  const size: number = getKnownSize(download);
+
+  // Defer decision until onChanged if the browser hasn't received Content-Length yet
+  if (size === -1) {
+    pendingSizeIds.add(download.id);
+    return;
+  }
+
+  if (size < MIN_SIZE_BYTES) {
+    console.log("skipping: file smaller than 5MB", size);
+    return;
+  }
+
+  await processDownload(download);
+});
+
+// ============================================================
+// Download Change Listener - Deferred Size Check
+// ============================================================
+
+browser.downloads.onChanged.addListener(async (delta: DownloadDelta): Promise<void> => {
+  if (!pendingSizeIds.has(delta.id)) return;
+
+  // Clean up if the download finished, failed, or was cancelled before size resolved
+  if (delta.state && delta.state.current !== "in_progress") {
+    pendingSizeIds.delete(delta.id);
+    return;
+  }
+
+  if (delta.totalBytes || delta.fileSize) {
+    const newSize: number = delta.totalBytes?.current ?? delta.fileSize?.current ?? -1;
+
+    if (newSize > 0) {
+      pendingSizeIds.delete(delta.id);
+
+      if (newSize < MIN_SIZE_BYTES) {
+        console.log("skipping: file smaller than 5MB", newSize);
+        return;
+      }
+
+      const results: DownloadItem[] = await browser.downloads.search({ id: delta.id });
+      const fullItem: DownloadItem | undefined = results[0];
+      if (fullItem) {
+        await processDownload(fullItem);
+      }
     }
   }
 });
@@ -501,7 +962,7 @@ browser.contextMenus?.onClicked.addListener(async (info, tab) => {
     referrer: pageUrl,
   };
 
-  const success = await sendToNativeApp(download, pageUrl);
+  const { success } = await sendToNativeApp(download, pageUrl);
 
   if (success) {
     await incrementStats(domain);
@@ -606,7 +1067,7 @@ async function handleMessage(message: { type: string; payload?: unknown }, sende
         referrer: item.pageUrl || '',
       };
 
-      const success = await sendToNativeApp(download, item.pageUrl || '');
+      const { success } = await sendToNativeApp(download, item.pageUrl || '');
       if (success) {
         const domain = extractDomain(item.url);
         await incrementStats(domain);
@@ -629,6 +1090,14 @@ async function init(): Promise<void> {
   // Native connection is established lazily via sendViaPort()
   // when a download is actually captured. This prevents launching
   // the desktop app unnecessarily on extension startup.
+
+  // Any pending download left over from a previous service worker lifetime lost its
+  // native port, so fall back to the browser instead of losing the download.
+  await ensurePendingDownloadsLoaded();
+  if (pendingNativeDownloads.size > 0) {
+    console.log(`Recovering ${pendingNativeDownloads.size} unresolved download(s) in browser`);
+    await resumeAllPendingDownloads('extension startup');
+  }
 
   console.log('Velox Downloader initialized');
 }

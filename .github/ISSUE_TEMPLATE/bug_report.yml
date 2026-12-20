@@ -1,0 +1,134 @@
+name: Bug report
+description: Report a problem or unexpected behavior in Velox Downloader.
+title: "[Bug]: "
+labels: ["bug"]
+assignees: []
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve Velox Downloader. Please fill in as much detail as you can so we can reproduce the issue and fix it.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and this problem has not been reported yet.
+          required: true
+        - label: I am using the latest available version of Velox Downloader.
+          required: false
+
+  - type: input
+    id: version
+    attributes:
+      label: Velox Downloader version
+      description: Find it in the app under Settings → Updates, or in the installer window.
+      placeholder: "e.g. 0.3.1"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Where does the problem happen?
+      options:
+        - Desktop app
+        - Installer / updater
+        - Chrome extension
+        - Firefox extension
+        - Native messaging / browser integration
+        - Other / not sure
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux (Ubuntu / Debian)
+        - Linux (Fedora)
+        - Linux (other)
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: os-version
+    attributes:
+      label: OS version and architecture
+      placeholder: "e.g. Windows 11 24H2 x64, Ubuntu 22.04 x64"
+    validations:
+      required: true
+
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version (if using an extension)
+      placeholder: "e.g. Chrome 136, Firefox 128"
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the problem clearly and concisely.
+      placeholder: "Tell us what went wrong and what you were trying to do."
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the exact steps in order so we can replicate the issue.
+      value: |
+        1. Open ...
+        2. Click ...
+        3. See ...
+      render: markdown
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should have happened instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead? Include any error messages you saw.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often does it happen?
+      options:
+        - Always
+        - Sometimes
+        - Happened once
+        - Not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs, screenshots or screen recordings
+      description: Paste relevant logs or drag and drop screenshots/screen recordings here.
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Additional context
+      description: Anything else that might help, such as the download URL type, file size, settings, or network/proxy setup.

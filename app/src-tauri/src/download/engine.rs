@@ -322,6 +322,15 @@ impl Engine {
         Ok(engine)
     }
 
+    /// Returns IDs of downloads currently in Downloading status.
+    pub async fn active_download_ids(&self) -> Vec<String> {
+        let tasks = self.tasks.read().await;
+        tasks.values()
+            .filter(|t| t.status == DownloadStatus::Downloading)
+            .map(|t| t.id.clone())
+            .collect()
+    }
+
     pub async fn add_download_with_id(
         &self,
         id: String,
@@ -1317,32 +1326,68 @@ impl Engine {
             }
 
             // Update task state
+            // Determine whether the download is fully done: no failures, all expected
+            // bytes accounted for, AND the partial file physically exists with the
+            // exact expected size. This prevents marking a download as completed
+            // when a byte is missing, the file was truncated, or the rename would
+            // silently fail (leaving a .part file behind with a COMPLETED status).
+            let should_finalize = !any_failed && final_downloaded >= monitor_active_total && monitor_active_total > 0;
+            let file_size_ok = if should_finalize {
+                match tokio::fs::metadata(&part_path).await {
+                    Ok(meta) => meta.len() == monitor_active_total,
+                    Err(_) => false,
+                }
+            } else {
+                false
+            };
+
             {
                 let mut tasks = engine.tasks.write().await;
                 if let Some(task) = tasks.get_mut(&id_clone) {
                     task.downloaded = final_downloaded;
-                    if any_failed {
+                    if should_finalize && file_size_ok {
+                        task.status = DownloadStatus::Completed;
+                    } else if any_failed {
                         let slot_guard = error_slot_clone.lock().unwrap();
                         let final_err = slot_guard.as_deref().unwrap_or("chunk download error");
                         task.status = DownloadStatus::Failed(final_err.to_string());
-                    } else if final_downloaded >= monitor_active_total && monitor_active_total > 0 {
-                        task.status = DownloadStatus::Completed;
+                    } else if should_finalize && !file_size_ok {
+                        task.status = DownloadStatus::Failed(
+                            "File incomplete: downloaded size does not match expected size".to_string(),
+                        );
                     }
                     let registry = chunk_registry.read().await;
                     task.chunks = registry.clone();
                 }
             }
 
-            if !any_failed && final_downloaded >= monitor_active_total && monitor_active_total > 0 {
-                let _ = tokio::fs::rename(&part_path, &save_path).await;
+            if should_finalize && file_size_ok {
+                match tokio::fs::rename(&part_path, &save_path).await {
+                    Ok(()) => {
+                        // Keep checkpoint for completed downloads so they persist across restarts.
+                        // Only cleanup happens via explicit user deletion (remove_task_and_file).
+                        engine.save_checkpoint(&id_clone).await;
 
-                // Keep checkpoint for completed downloads so they persist across restarts.
-                // Only cleanup happens via explicit user deletion (remove_task_and_file).
-                engine.save_checkpoint(&id_clone).await;
-
-                let mut map = engine.downloads.lock().unwrap();
-                if let Some(state) = map.get_mut(&id_clone) {
-                    state.status = "COMPLETED".to_string();
+                        let mut map = engine.downloads.lock().unwrap();
+                        if let Some(state) = map.get_mut(&id_clone) {
+                            state.status = "COMPLETED".to_string();
+                        }
+                    }
+                    Err(e) => {
+                        log::error!(
+                            "[ENGINE] Failed to rename {} to {}: {}",
+                            std::path::Path::new(&part_path).display(),
+                            std::path::Path::new(&save_path).display(),
+                            e
+                        );
+                        if let Some(task) = engine.tasks.write().await.get_mut(&id_clone) {
+                            task.status = DownloadStatus::Failed(format!(
+                                "Failed to finalize file: {}",
+                                e
+                            ));
+                        }
+                        engine.save_checkpoint(&id_clone).await;
+                    }
                 }
             } else {
                 engine.save_checkpoint(&id_clone).await;

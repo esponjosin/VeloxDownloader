@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { Loader2, Minus, X } from 'lucide-react'
+import { ChevronDown, Loader2, Minus, X } from 'lucide-react'
 import { WelcomeScreen } from './screens/WelcomeScreen'
 import { WorkingScreen } from './screens/WorkingScreen'
 import { DoneScreen } from './screens/DoneScreen'
@@ -65,6 +65,76 @@ export default function App() {
 
   const closeWindow = useCallback(() => {
     getCurrentWindow().close().catch(() => {})
+  }, [])
+
+  // Dev-only screen override for visually checking every installer screen.
+  const applyDevScreen = useCallback((name: string) => {
+    const base: StateInfo = {
+      installed_version: __APP_VERSION__,
+      latest_version: __APP_VERSION__,
+      mode: 'install',
+      notes: '',
+      auto_start: false,
+      no_rounded: false,
+    }
+    setCancelling(false)
+    setError('')
+    switch (name) {
+      case 'welcome':
+        setState({ ...base, mode: 'install' })
+        setScreen('welcome')
+        break
+      case 'welcome-update':
+        setState({ ...base, mode: 'update', installed_version: '0.3.0' })
+        setScreen('welcome')
+        break
+      case 'working':
+        setState(base)
+        setProgress({ phase: 'downloading', percent: 62, bytes_done: 65011712, bytes_total: 104857600 })
+        setScreen('working')
+        break
+      case 'working-installing':
+        setState(base)
+        setProgress({ phase: 'installing', percent: 84, bytes_done: 0, bytes_total: 0 })
+        setScreen('working')
+        break
+      case 'done':
+        setState(base)
+        setDoneInfo({ version: __APP_VERSION__, isUpdate: false })
+        setScreen('done')
+        break
+      case 'done-update':
+        setState({ ...base, mode: 'update' })
+        setDoneInfo({ version: __APP_VERSION__, isUpdate: true })
+        setScreen('done')
+        break
+      case 'error':
+        setState(base)
+        setError('Network request failed: could not download the release manifest (mock error).')
+        setLogs([
+          '[mock] Checking latest version...',
+          '[mock] GET https://github.com/.../manifest.json',
+          '[mock] Request failed with status 503',
+        ])
+        setScreen('error')
+        break
+      case 'up-to-date':
+        setState({ ...base, mode: 'up-to-date' })
+        setScreen('upToDate')
+        break
+      case 'uninstall':
+        setState({ ...base, mode: 'uninstall' })
+        setDeleteData(false)
+        setScreen('uninstallConfirm')
+        break
+      case 'loading':
+        setState(null)
+        setScreen('loading')
+        break
+      default:
+        setState({ ...base, mode: 'install' })
+        setScreen('welcome')
+    }
   }, [])
 
   const handleOutcome = useCallback(
@@ -222,8 +292,41 @@ export default function App() {
   }, [])
 
   useEffect(() => {
+    // In dev, `?screen=<name>` previews a specific screen without calling the backend.
+    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('screen')) return
     loadState()
   }, [loadState])
+
+  // Dev-only shortcuts: Ctrl+Shift+1..9/0 preview each installer screen.
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    const param = new URLSearchParams(window.location.search).get('screen')
+    if (param) {
+      applyDevScreen(param)
+      return
+    }
+    const keyMap: Record<string, string> = {
+      Digit1: 'welcome',
+      Digit2: 'welcome-update',
+      Digit3: 'working',
+      Digit4: 'working-installing',
+      Digit5: 'done',
+      Digit6: 'done-update',
+      Digit7: 'error',
+      Digit8: 'up-to-date',
+      Digit9: 'uninstall',
+      Digit0: 'loading',
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || !e.shiftKey) return
+      const target = keyMap[e.code]
+      if (!target) return
+      e.preventDefault()
+      applyDevScreen(target)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [applyDevScreen])
 
   // CLI --update launches straight into the update flow.
   useEffect(() => {
@@ -293,43 +396,54 @@ export default function App() {
     <div className={`app-shell ${noRounded ? 'no-rounded' : ''}`}>
       <header
         data-tauri-drag-region
-        className="drag-region flex h-10 shrink-0 items-center justify-between border-b border-white/[0.05] bg-white/[0.015] px-3.5"
+        className="drag-region flex h-10 shrink-0 items-center justify-between border-b border-white/[0.06] bg-white/[0.015] px-4"
       >
         <div className="flex items-center gap-2" data-tauri-drag-region>
-          <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-accent">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#030304" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z" />
-            </svg>
+          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-white/[0.06] bg-elevated shadow-[0_0_10px_rgba(0,229,255,0.18)]" data-tauri-drag-region>
+            <img
+              src="/icon.png"
+              alt=""
+              draggable={false}
+              data-tauri-drag-region
+              className="h-4 w-4 select-none"
+            />
           </div>
-          <div className="flex items-baseline gap-1.5">
+          <div className="flex items-baseline gap-1.5" data-tauri-drag-region>
             <span className="text-[13px] font-bold tracking-tight text-white">Velox</span>
             <span className="text-[9px] font-semibold uppercase tracking-[0.18em] text-primary/80">Setup</span>
           </div>
         </div>
 
         <div className="no-drag flex items-center gap-1.5">
-          <select
-            aria-label={t('header.language')}
-            value={i18n.language.startsWith('es') ? 'es' : 'en'}
-            onChange={(e) => i18n.changeLanguage(e.target.value)}
-            className="h-6 cursor-pointer appearance-none rounded-md border border-white/[0.07] bg-black/40 px-2 text-[10px] font-medium text-muted-foreground outline-none transition-colors hover:border-white/[0.15] hover:text-white focus:border-primary/40"
-          >
-            <option value="en">English</option>
-            <option value="es">Español</option>
-          </select>
+          <div className="relative">
+            <select
+              aria-label={t('header.language')}
+              value={i18n.language.startsWith('es') ? 'es' : 'en'}
+              onChange={(e) => i18n.changeLanguage(e.target.value)}
+              className="peer h-7 cursor-pointer appearance-none rounded-lg border border-white/[0.07] bg-black/40 pl-2.5 pr-6 text-[10px] font-medium text-muted-foreground outline-none transition-all duration-200 hover:border-white/[0.15] hover:text-white focus-visible:border-primary/40 focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              <option value="en">English</option>
+              <option value="es">Español</option>
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground transition-colors peer-hover:text-white" />
+          </div>
           <button
+            type="button"
             onClick={() => getCurrentWindow().minimize().catch(() => {})}
-            className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-white"
-            aria-label="Minimize"
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground transition-all duration-200 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-95"
+            aria-label={t('header.minimize')}
+            title={t('header.minimize')}
           >
-            <Minus className="h-3 w-3" />
+            <Minus className="h-3.5 w-3.5" />
           </button>
           <button
+            type="button"
             onClick={closeWindow}
-            className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/80 hover:text-white"
-            aria-label="Close"
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground transition-all duration-200 hover:bg-destructive/80 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-95"
+            aria-label={t('header.close')}
+            title={t('header.close')}
           >
-            <X className="h-3 w-3" />
+            <X className="h-3.5 w-3.5" />
           </button>
         </div>
       </header>

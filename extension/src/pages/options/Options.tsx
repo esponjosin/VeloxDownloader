@@ -25,9 +25,26 @@ const COLORS = {
   primary: '#00E5FF',
   cyan: '#00E5FF',
   purple: '#7C3AED',
-  background: '#0A0B10',
-  surface: '#0C0D12',
+  background: '#030304',
+  surface: '#08090C',
 };
+
+function SvgIcon({ children, size = 15 }: { children: React.ReactNode; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {children}
+    </svg>
+  );
+}
+const IconSettings = () => <SvgIcon><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></SvgIcon>;
+const IconBlocked = () => <SvgIcon><circle cx="12" cy="12" r="10" /><line x1="4.93" y1="4.93" x2="19.07" y2="19.07" /></SvgIcon>;
+const IconAllowed = () => <SvgIcon><path d="M20 6 9 17l-5-5" /></SvgIcon>;
+const IconPaused = () => <SvgIcon><circle cx="12" cy="12" r="10" /><line x1="10" y1="15" x2="10" y2="9" /><line x1="14" y1="15" x2="14" y2="9" /></SvgIcon>;
+const IconStats = () => <SvgIcon><path d="M3 3v18h18" /><path d="m7 14 4-4 3 3 5-6" /></SvgIcon>;
+const IconPlus = () => <SvgIcon size={14}><path d="M12 5v14M5 12h14" /></SvgIcon>;
+const IconX = () => <SvgIcon size={13}><path d="M18 6 6 18M6 6l12 12" /></SvgIcon>;
+const IconPlay = () => <SvgIcon size={12}><polygon points="6 4 20 12 6 20 6 4" /></SvgIcon>;
+const IconPause = () => <SvgIcon size={12}><rect x="6" y="4" width="4" height="16" /><rect x="14" y="4" width="4" height="16" /></SvgIcon>;
 
 export default function Options() {
   const { lang, t, setLang } = useI18n();
@@ -205,34 +222,44 @@ export default function Options() {
         </div>
         <nav className="sidebar-nav">
           <button
+            type="button"
             className={`nav-item ${activeTab === 'general' ? 'active' : ''}`}
+            aria-current={activeTab === 'general' ? 'page' : undefined}
             onClick={() => setActiveTab('general')}
           >
-            <span className="nav-icon">⚙</span> {t('options.nav.general')}
+            <span className="nav-icon"><IconSettings /></span> {t('options.nav.general')}
           </button>
           <button
+            type="button"
             className={`nav-item ${activeTab === 'blocked' ? 'active' : ''}`}
+            aria-current={activeTab === 'blocked' ? 'page' : undefined}
             onClick={() => setActiveTab('blocked')}
           >
-            <span className="nav-icon">⊘</span> {t('options.nav.blocked')}
+            <span className="nav-icon"><IconBlocked /></span> {t('options.nav.blocked')}
           </button>
           <button
+            type="button"
             className={`nav-item ${activeTab === 'allowed' ? 'active' : ''}`}
+            aria-current={activeTab === 'allowed' ? 'page' : undefined}
             onClick={() => setActiveTab('allowed')}
           >
-            <span className="nav-icon">✓</span> {t('options.nav.allowed')}
+            <span className="nav-icon"><IconAllowed /></span> {t('options.nav.allowed')}
           </button>
           <button
+            type="button"
             className={`nav-item ${activeTab === 'paused' ? 'active' : ''}`}
+            aria-current={activeTab === 'paused' ? 'page' : undefined}
             onClick={() => setActiveTab('paused')}
           >
-            <span className="nav-icon">⏸</span> {t('options.nav.paused')}
+            <span className="nav-icon"><IconPaused /></span> {t('options.nav.paused')}
           </button>
           <button
+            type="button"
             className={`nav-item ${activeTab === 'stats' ? 'active' : ''}`}
+            aria-current={activeTab === 'stats' ? 'page' : undefined}
             onClick={() => setActiveTab('stats')}
           >
-            <span className="nav-icon">↗</span> {t('options.nav.stats')}
+            <span className="nav-icon"><IconStats /></span> {t('options.nav.stats')}
           </button>
         </nav>
       </div>
@@ -247,7 +274,10 @@ export default function Options() {
             <p className="page-subtitle">{t('options.general.subtitle')}</p>
 
             <div className="section">
-              <div
+              <button
+                type="button"
+                role="switch"
+                aria-checked={config.enabled}
                 className="toggle-container"
                 onClick={() => updateConfig({ enabled: !config.enabled })}
               >
@@ -258,9 +288,12 @@ export default function Options() {
                   </div>
                 </div>
                 <div className={`toggle-switch ${config.enabled ? 'active' : ''}`} />
-              </div>
+              </button>
 
-              <div
+              <button
+                type="button"
+                role="switch"
+                aria-checked={config.globalPause}
                 className="toggle-container"
                 onClick={() => updateConfig({ globalPause: !config.globalPause })}
               >
@@ -271,9 +304,12 @@ export default function Options() {
                   </div>
                 </div>
                 <div className={`toggle-switch ${config.globalPause ? 'active' : ''}`} />
-              </div>
+              </button>
 
-              <div
+              <button
+                type="button"
+                role="switch"
+                aria-checked={config.captureAll}
                 className="toggle-container"
                 onClick={() => updateConfig({ captureAll: !config.captureAll })}
               >
@@ -284,7 +320,7 @@ export default function Options() {
                   </div>
                 </div>
                 <div className={`toggle-switch ${config.captureAll ? 'active' : ''}`} />
-              </div>
+              </button>
             </div>
 
             <div className="section">
@@ -292,6 +328,7 @@ export default function Options() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <select
                   value={lang}
+                  aria-label={t('options.general.language')}
                   onChange={(e) => setLang(e.target.value as 'en' | 'es')}
                   className="domain-input"
                   style={{ maxWidth: 260, cursor: 'pointer' }}
@@ -306,10 +343,10 @@ export default function Options() {
             <div className="section">
               <h2 className="section-title">{t('options.general.importExport')}</h2>
               <div className="import-export">
-                <button className="btn btn-secondary" onClick={exportConfig}>
+                <button type="button" className="btn btn-secondary" onClick={exportConfig}>
                   {t('options.general.exportConfig')}
                 </button>
-                <button className="btn btn-secondary" onClick={importConfig}>
+                <button type="button" className="btn btn-secondary" onClick={importConfig}>
                   {t('options.general.importConfig')}
                 </button>
               </div>
@@ -330,13 +367,14 @@ export default function Options() {
                 <input
                   type="text"
                   className="domain-input"
+                  aria-label={t('options.blocked.placeholder')}
                   placeholder={t('options.blocked.placeholder')}
                   value={blockedInput}
                   onChange={(e) => setBlockedInput(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && addBlockedDomain()}
                 />
-                <button className="btn-icon" onClick={addBlockedDomain}>
-                  +
+                <button type="button" className="btn-icon" aria-label={t('common.add')} onClick={addBlockedDomain}>
+                  <IconPlus />
                 </button>
               </div>
               <div className="domain-list-items">
@@ -347,10 +385,12 @@ export default function Options() {
                     <div key={index} className="domain-item">
                       <span className="domain-item-text">{domain}</span>
                       <button
+                        type="button"
                         className="domain-item-remove"
+                        aria-label={`${t('common.delete')} ${domain}`}
                         onClick={() => removeBlockedDomain(index)}
                       >
-                        ×
+                        <IconX />
                       </button>
                     </div>
                   ))
@@ -373,13 +413,14 @@ export default function Options() {
                 <input
                   type="text"
                   className="domain-input"
+                  aria-label={t('options.allowed.placeholder')}
                   placeholder={t('options.allowed.placeholder')}
                   value={allowedInput}
                   onChange={(e) => setAllowedInput(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && addAllowedDomain()}
                 />
-                <button className="btn-icon" onClick={addAllowedDomain}>
-                  +
+                <button type="button" className="btn-icon" aria-label={t('common.add')} onClick={addAllowedDomain}>
+                  <IconPlus />
                 </button>
               </div>
               <div className="domain-list-items">
@@ -394,10 +435,12 @@ export default function Options() {
                     <div key={index} className="domain-item">
                       <span className="domain-item-text">{domain}</span>
                       <button
+                        type="button"
                         className="domain-item-remove"
+                        aria-label={`${t('common.delete')} ${domain}`}
                         onClick={() => removeAllowedDomain(index)}
                       >
-                        ×
+                        <IconX />
                       </button>
                     </div>
                   ))
@@ -420,6 +463,7 @@ export default function Options() {
                 <input
                   type="text"
                   className="domain-input"
+                  aria-label={t('options.paused.search')}
                   placeholder={t('options.paused.search')}
                   value={pausedSearch}
                   onChange={(e) => setPausedSearch(e.target.value)}
@@ -436,10 +480,11 @@ export default function Options() {
                         {config.domainPause[domain] && <span className="paused-badge">{t('options.paused.badge')}</span>}
                       </span>
                       <button
-                        className="domain-item-remove"
+                        type="button"
+                        className="domain-item-remove domain-item-toggle"
                         onClick={() => toggleDomainPause(domain)}
                       >
-                        {config.domainPause[domain] ? `▶ ${t('options.paused.resume')}` : `⏸ ${t('options.paused.pause')}`}
+                        {config.domainPause[domain] ? <><IconPlay /> {t('options.paused.resume')}</> : <><IconPause /> {t('options.paused.pause')}</>}
                       </button>
                     </div>
                   ))
@@ -477,6 +522,7 @@ export default function Options() {
                   <input
                     type="text"
                     className="domain-input"
+                    aria-label={t('options.stats.search')}
                     placeholder={t('options.stats.search')}
                     value={statsSearch}
                     onChange={(e) => setStatsSearch(e.target.value)}
@@ -497,7 +543,7 @@ export default function Options() {
             </div>
 
             <div className="section">
-              <button className="btn btn-danger" onClick={resetStats}>
+              <button type="button" className="btn btn-danger" onClick={resetStats}>
                 {t('options.stats.reset')}
               </button>
             </div>

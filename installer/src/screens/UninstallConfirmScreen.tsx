@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Trash2 } from 'lucide-react'
+import { Button } from '../components/Button'
+import { CheckboxOption } from '../components/CheckboxOption'
 
 interface UninstallConfirmScreenProps {
   deleteData: boolean
@@ -27,34 +29,25 @@ export function UninstallConfirmScreen({
       </div>
 
       <div>
-        <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-white/[0.05] bg-card/70 px-3 py-2.5 transition-colors hover:border-destructive/30">
-          <input
-            type="checkbox"
-            checked={deleteData}
-            onChange={(e) => onChangeDeleteData(e.target.checked)}
-            className="h-3.5 w-3.5 rounded"
-          />
-          <span className="text-xs font-medium text-white/90">{t('uninstallConfirm.deleteData')}</span>
-        </label>
+        <CheckboxOption
+          tone="destructive"
+          label={t('uninstallConfirm.deleteData')}
+          checked={deleteData}
+          onChange={onChangeDeleteData}
+        />
         <p className="mt-1.5 px-1 text-[10px] leading-snug text-muted-foreground">
           {t('uninstallConfirm.keepDataHint')}
         </p>
       </div>
 
       <div className="flex gap-2">
-        <button
-          onClick={onCancel}
-          className="flex-1 rounded-xl border border-white/[0.08] bg-white/[0.02] py-2.5 text-sm font-medium text-white/85 transition-colors hover:bg-white/[0.06]"
-        >
+        <Button variant="secondary" size="lg" onClick={onCancel} className="flex-1">
           {t('uninstallConfirm.cancel')}
-        </button>
-        <button
-          onClick={onConfirm}
-          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-destructive py-2.5 text-sm font-bold text-white transition-transform hover:scale-[1.01] active:scale-[0.98]"
-        >
+        </Button>
+        <Button variant="destructive" size="lg" onClick={onConfirm} className="flex-1">
           <Trash2 className="h-4 w-4" />
           {t('uninstallConfirm.confirm')}
-        </button>
+        </Button>
       </div>
     </div>
   )

@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
 import { ProgressBar } from '../components/ProgressBar'
+import { Button } from '../components/Button'
 
 interface WorkingScreenProps {
   phase: string
@@ -54,13 +55,9 @@ export function WorkingScreen({
       </div>
 
       <div className="flex justify-end">
-        <button
-          onClick={onCancel}
-          disabled={cancelling}
-          className="rounded-lg border border-white/[0.07] bg-white/[0.02] px-3.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-white/[0.12] hover:bg-white/[0.05] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-        >
+        <Button variant="secondary" size="sm" onClick={onCancel} disabled={cancelling}>
           {cancelling ? t('working.cancelling') : t('working.cancel')}
-        </button>
+        </Button>
       </div>
     </div>
   )

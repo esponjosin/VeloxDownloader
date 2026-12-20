@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Checks that the release tag matches the versions declared in the app and installer.
+// Checks that the release tag matches the versions declared in the app, installer and extension.
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -30,6 +30,8 @@ const versions = [
   ['installer/src-tauri/Cargo.toml', cargoVersion('installer/src-tauri/Cargo.toml')],
   ['installer/src-tauri/tauri.conf.json', jsonVersion('installer/src-tauri/tauri.conf.json')],
   ['installer/package.json', jsonVersion('installer/package.json')],
+  ['extension/package.json', jsonVersion('extension/package.json')],
+  ['extension/manifest.json', jsonVersion('extension/manifest.json')],
 ]
 
 let failed = false

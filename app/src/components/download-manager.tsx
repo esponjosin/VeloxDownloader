@@ -3,11 +3,12 @@
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { AnimatePresence } from 'motion/react'
 import { FileTable } from './file-table'
 import { FilterSidebar } from './filter-sidebar'
 import { Toolbar } from './toolbar'
 import { DownloadOptions } from './download-options'
-import { DownloadDialog } from './download-dialog'
+import { DownloadDialog, type DownloadDialogItem } from './download-dialog'
 import { DeleteConfirmModal } from './delete-dialog'
 import { ContextMenu } from './context-menu'
 import { DownloadDetailPanel } from './download-detail'
@@ -29,6 +30,8 @@ export function DownloadManager() {
   const [error, setError] = useState<string | null>(null)
 
   const [showUrlDialog, setShowUrlDialog] = useState(false)
+  const [dialogMode, setDialogMode] = useState<'single' | 'batch'>('single')
+  const [batchItems, setBatchItems] = useState<DownloadDialogItem[]>([])
   const [showOptionsDialog, setShowOptionsDialog] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
@@ -36,69 +39,128 @@ export function DownloadManager() {
   const [downloadPath, setDownloadPath] = useState("")
   const [downloadFilename, setDownloadFilename] = useState("")
   const [downloadSize, setDownloadSize] = useState<number>(0)
-  const [pendingDownload, setPendingDownload] = useState<{ url: string; filename: string; size: number; referrer: string; cookies: string } | null>(null)
+  const [pendingDownload, setPendingDownload] = useState<{ id: string; url: string; filename: string; size: number; referrer: string; cookies: string } | null>(null)
 
   // CDN Link Recovery state
   const [expiredTask, setExpiredTask] = useState<{ id: string; filename: string; referrer: string; errorMsg: string } | null>(null)
   const expiredTaskRef = useRef<{ id: string; filename: string; referrer: string; errorMsg: string } | null>(null)
   const recoveryModeRef = useRef<string | null>(null) // taskId in recovery mode
   const mainRef = useRef<HTMLDivElement>(null)
-  const pendingQueueRef = useRef<any[]>([])
-  const dialogOpenRef = useRef(false)
+  const optionsDialogOpenRef = useRef(false)
+  const batchDialogOpenRef = useRef(false)
+  const dialogModeRef = useRef<'single' | 'batch'>('single')
+  const batchStartedRef = useRef(false)
+  const pendingDownloadRef = useRef<{ id: string; url: string; filename: string; size: number; referrer: string; cookies: string } | null>(null)
+  const batchItemsRef = useRef<DownloadDialogItem[]>([])
 
-  // Keep ref in sync
+  // Keep refs in sync so the persistent pending-download listener never reads stale state.
   useEffect(() => { expiredTaskRef.current = expiredTask }, [expiredTask])
-  useEffect(() => { dialogOpenRef.current = showOptionsDialog }, [showOptionsDialog])
+  useEffect(() => { optionsDialogOpenRef.current = showOptionsDialog }, [showOptionsDialog])
+  useEffect(() => { batchDialogOpenRef.current = showUrlDialog }, [showUrlDialog])
+  useEffect(() => { dialogModeRef.current = dialogMode }, [dialogMode])
+  useEffect(() => { pendingDownloadRef.current = pendingDownload }, [pendingDownload])
+  useEffect(() => { batchItemsRef.current = batchItems }, [batchItems])
 
-  const handlePendingDownload = useCallback((d: any) => {
-    if (!d?.url) return
+  const toExtensionItem = (d: any): DownloadDialogItem => ({
+    id: crypto.randomUUID(),
+    pendingId: d.id || d.pendingId || undefined,
+    url: d.url,
+    filename: d.filename || d.url.split('/').pop()?.split('?')[0] || 'download',
+    size: d.size || undefined,
+    fromExtension: true,
+    referrer: d.referrer || '',
+    cookies: d.cookies || '',
+  })
 
-    // If we're in recovery mode, auto-apply the new URL to the stalled task
-    if (recoveryModeRef.current) {
-      const recoveringId = recoveryModeRef.current
-      const newUrl = d.url
-      const task = expiredTaskRef.current
-      if (newUrl && task?.id === recoveringId) {
-        // Auto-apply: update task URL and resume immediately
-        invoke('update_task_url', { id: recoveringId, newUrl }).then(() => {
-          return invoke('engine_resume_download', { id: recoveringId })
-        }).catch(console.error)
-        setExpiredTask(null)
-        recoveryModeRef.current = null
+  const processPendingItems = useCallback((rawItems: any[]) => {
+    const remaining: any[] = []
+    for (const d of rawItems) {
+      if (!d?.url) continue
+      // If we're in recovery mode, auto-apply the new URL to the stalled task
+      if (recoveryModeRef.current) {
+        const recoveringId = recoveryModeRef.current
+        const task = expiredTaskRef.current
+        if (task?.id === recoveringId) {
+          invoke('update_task_url', { id: recoveringId, newUrl: d.url }).then(() => {
+            return invoke('engine_resume_download', { id: recoveringId })
+          }).catch(console.error)
+          setExpiredTask(null)
+          recoveryModeRef.current = null
+        }
+        continue
+      }
+      remaining.push(d)
+    }
+    if (remaining.length === 0) return
+
+    const incoming = remaining.map(toExtensionItem)
+
+    // Add dialog already open: append to the current batch (switching from single to batch if needed).
+    if (batchDialogOpenRef.current) {
+      if (dialogModeRef.current === 'batch') {
+        setBatchItems((prev) => [...prev.filter((item) => item.url.trim() || item.filename.trim()), ...incoming])
+      } else {
+        dialogModeRef.current = 'batch'
+        setDialogMode('batch')
+        setBatchItems(incoming)
       }
       return
     }
 
-    setDownloadUrl(d.url)
-    setDownloadFilename(d.filename || d.url.split('/').pop()?.split('?')[0] || 'download')
-    setDownloadSize(d.size || 0)
-    setPendingDownload({ url: d.url, filename: d.filename || '', size: d.size || 0, referrer: d.referrer || '', cookies: d.cookies || '' })
-    dialogOpenRef.current = true
+    // Single options dialog open: switch to the batch dialog with both downloads.
+    if (optionsDialogOpenRef.current) {
+      const existing = pendingDownloadRef.current
+      const items = existing ? [toExtensionItem(existing), ...incoming] : incoming
+      pendingDownloadRef.current = null
+      optionsDialogOpenRef.current = false
+      batchDialogOpenRef.current = true
+      dialogModeRef.current = 'batch'
+      setDialogMode('batch')
+      setPendingDownload(null)
+      setShowOptionsDialog(false)
+      setBatchItems(items)
+      setShowUrlDialog(true)
+      return
+    }
+
+    if (incoming.length > 1) {
+      batchDialogOpenRef.current = true
+      dialogModeRef.current = 'batch'
+      setDialogMode('batch')
+      setBatchItems(incoming)
+      setShowUrlDialog(true)
+      return
+    }
+
+    const item = incoming[0]
+    const pending = {
+      id: item.pendingId || '',
+      url: item.url,
+      filename: item.filename,
+      size: item.size ?? 0,
+      referrer: item.referrer || '',
+      cookies: item.cookies || '',
+    }
+    setDownloadUrl(pending.url)
+    setDownloadFilename(pending.filename)
+    setDownloadSize(pending.size)
+    setPendingDownload(pending)
+    pendingDownloadRef.current = pending
+    optionsDialogOpenRef.current = true
     setShowOptionsDialog(true)
   }, [])
-
-  const showNextPending = useCallback(() => {
-    if (dialogOpenRef.current) return
-    const next = pendingQueueRef.current.shift()
-    if (next) handlePendingDownload(next)
-  }, [handlePendingDownload])
 
   const drainPendingDownloads = useCallback(async () => {
     try {
       const items = await invoke<any[]>('take_pending_downloads')
-      if (Array.isArray(items) && items.length > 0) {
-        pendingQueueRef.current.push(...items)
-        showNextPending()
-      }
+      if (Array.isArray(items) && items.length > 0) processPendingItems(items)
     } catch (e) {
       console.error('Failed to drain pending downloads:', e)
     }
-  }, [showNextPending])
+  }, [processPendingItems])
 
-  // When the options dialog closes, show the next queued pending download (if any)
-  useEffect(() => {
-    if (!showOptionsDialog) showNextPending()
-  }, [showOptionsDialog, showNextPending])
+  const drainPendingRef = useRef(drainPendingDownloads)
+  useEffect(() => { drainPendingRef.current = drainPendingDownloads }, [drainPendingDownloads])
 
   // Updater status notifications
   useEffect(() => {
@@ -301,12 +363,40 @@ export function DownloadManager() {
     // Listen for extension-initiated downloads pending user confirmation.
     // Rust queues them so cold-start messages are not lost before the webview mounts.
     const unlistenPending = listen('pending-download', () => {
-      drainPendingDownloads()
+      drainPendingRef.current()
     })
     // Drain anything that arrived while the frontend was still loading (after the listener is attached)
     unlistenPending.then(() => {
-      drainPendingDownloads()
+      drainPendingRef.current()
     }).catch(() => { })
+
+    // Native channel closed: the extension resumes unconfirmed downloads in the browser,
+    // so remove those items from the confirmation UI without rejecting them again.
+    const unlistenPendingCancelled = listen<string[]>('pending-downloads-cancelled', (event) => {
+      const ids = Array.isArray(event.payload) ? event.payload : []
+      if (ids.length === 0) return
+
+      const currentBatch = batchItemsRef.current
+      const remaining = currentBatch.filter((item) => !item.pendingId || !ids.includes(item.pendingId))
+      if (remaining.length !== currentBatch.length) {
+        batchItemsRef.current = remaining
+        setBatchItems(remaining)
+        if (remaining.length === 0 && batchDialogOpenRef.current && dialogModeRef.current === 'batch') {
+          batchDialogOpenRef.current = false
+          dialogModeRef.current = 'single'
+          setDialogMode('single')
+          setShowUrlDialog(false)
+        }
+      }
+
+      const single = pendingDownloadRef.current
+      if (single && single.id && ids.includes(single.id)) {
+        pendingDownloadRef.current = null
+        optionsDialogOpenRef.current = false
+        setPendingDownload(null)
+        setShowOptionsDialog(false)
+      }
+    })
 
     // Listen for tray "open settings" event
     const unlistenTraySettings = listen('tray-open-settings', () => {
@@ -317,6 +407,7 @@ export function DownloadManager() {
       unlistenNew.then(u => u()).catch(() => { })
       unlistenProgress.then(u => u()).catch(() => { })
       unlistenPending.then(u => u()).catch(() => { })
+      unlistenPendingCancelled.then(u => u()).catch(() => { })
       unlistenTraySettings.then(u => u()).catch(() => { })
     }
   }, [])
@@ -345,53 +436,61 @@ export function DownloadManager() {
   }, [])
 
   const handleAddDownload = useCallback(() => {
+    batchStartedRef.current = false
+    batchDialogOpenRef.current = true
+    dialogModeRef.current = 'single'
+    setDialogMode('single')
+    setBatchItems([])
     setShowUrlDialog(true)
   }, [])
 
-  const handleUrlSubmit = useCallback(async (url: string): Promise<{ code: number; message: string } | undefined> => {
-    try {
-      const response = await invoke<{ code: number; filename?: string; size?: number }>('check_url', { url })
-      console.log(response)
-
-      if (!response) return { code: 4, message: 'invalid-url' }
-
-      if (response.code === 200 || response.code === 206) {
-        setDownloadFilename(response.filename ?? (url.split('/').pop() || 'download'))
-        setDownloadSize(response.size ?? 0)
-        setDownloadUrl(url)
-        setShowUrlDialog(false)
-        setShowOptionsDialog(true)
-        return undefined
-      }
-
-      return { code: 4, message: 'invalid-url' }
-    } catch (error) {
-      return { code: 4, message: 'invalid-url' }
+  const rejectExtensionItems = useCallback((items: DownloadDialogItem[]) => {
+    for (const item of items) {
+      if (!item.fromExtension) continue
+      invoke('reject_pending_download', {
+        url: item.url,
+        referrer: item.referrer || '',
+        pendingId: item.pendingId || null,
+      }).catch(console.error)
     }
   }, [])
 
-  const handleBatchSubmit = useCallback(async (urls: string[]) => {
-    let successCount = 0
-    let failCount = 0
-    for (const batchUrl of urls) {
-      try {
-        await invoke('add_download', {
-          url: batchUrl,
-          path: downloadPath,
-          filename: batchUrl.split('/').pop()?.split('?')[0] || 'download',
-          size: 0
-        })
-        successCount++
-      } catch (e) {
-        console.error(`Failed to add ${batchUrl}:`, e)
-        failCount++
-      }
-    }
-    if (failCount > 0) {
-      toast('warning', t('toast.batchFailed', { success: successCount, failed: failCount }))
-    } else {
-      toast('success', t('toast.batchStarted', { count: successCount }))
-    }
+  const handleDialogStart = useCallback(async (items: DownloadDialogItem[]) => {
+    const valid = items.filter((item) => item.url.trim() && item.filename.trim())
+    if (valid.length === 0) return
+    await invoke('add_batch_downloads', {
+      items: valid.map((it) => ({
+        url: it.url.trim(),
+        filename: it.filename.trim(),
+        path: downloadPath,
+        chunks: defaultConnections,
+        max_speed: 0,
+        size: it.size ?? 0,
+        referrer: it.referrer || '',
+        cookies: it.cookies || '',
+        pending_id: it.pendingId || null,
+      })),
+    })
+    batchStartedRef.current = true
+    batchDialogOpenRef.current = false
+    dialogModeRef.current = 'single'
+    setDialogMode('single')
+    setBatchItems([])
+    setShowUrlDialog(false)
+    toast('success', t('toast.batchStarted', { count: valid.length }))
+  }, [downloadPath, defaultConnections, toast, t])
+
+  const handleSingleStart = useCallback(async (url: string, path: string, filename: string, size: number) => {
+    await invoke('add_download', {
+      url,
+      path: path || downloadPath,
+      filename,
+      size,
+    })
+    batchDialogOpenRef.current = false
+    dialogModeRef.current = 'single'
+    setDialogMode('single')
+    toast('success', t('toast.downloadStarted'))
   }, [downloadPath, toast, t])
 
   const handleOptionsSubmit = useCallback(async (path: string, filename: string) => {
@@ -405,7 +504,9 @@ export function DownloadManager() {
           size: pendingDownload.size,
           referrer: pendingDownload.referrer,
           cookies: pendingDownload.cookies || '',
+          pendingId: pendingDownload.id || null,
         })
+        pendingDownloadRef.current = null
         setPendingDownload(null)
       } else {
         // User-initiated download via URL dialog
@@ -416,6 +517,7 @@ export function DownloadManager() {
           size: downloadSize
         })
       }
+      optionsDialogOpenRef.current = false
       setShowOptionsDialog(false)
       toast('success', t('toast.downloadStarted'))
     } catch (error) {
@@ -703,6 +805,7 @@ export function DownloadManager() {
         onSettingsOpen={() => setShowSettings(true)}
         onSettingsClose={() => setShowSettings(false)}
       />
+
       <div className="flex flex-1 overflow-hidden">
         <FilterSidebar
           activeFilter={activeFilter}
@@ -722,11 +825,29 @@ export function DownloadManager() {
 
       <DownloadDialog
         open={showUrlDialog}
-        onOpenChange={setShowUrlDialog}
-        onSubmit={handleUrlSubmit}
-        onBatchSubmit={handleBatchSubmit}
-        onOptionsSubmit={handleOptionsSubmit}
-        initialFilename={downloadFilename}
+        mode={dialogMode}
+        onModeChange={(mode) => {
+          dialogModeRef.current = mode
+          setDialogMode(mode)
+        }}
+        onOpenChange={(open) => {
+          if (!open) {
+            if (!batchStartedRef.current) rejectExtensionItems(batchItems)
+            batchStartedRef.current = false
+            batchDialogOpenRef.current = false
+            dialogModeRef.current = 'single'
+            setDialogMode('single')
+            setBatchItems([])
+          } else {
+            batchDialogOpenRef.current = true
+          }
+          setShowUrlDialog(open)
+        }}
+        items={batchItems}
+        onChange={setBatchItems}
+        onStart={handleDialogStart}
+        onSingleStart={handleSingleStart}
+        defaultPath={downloadPath}
       />
 
       <DownloadOptions
@@ -738,12 +859,15 @@ export function DownloadManager() {
               await invoke('reject_pending_download', {
                 url: pendingDownload.url,
                 referrer: pendingDownload.referrer,
+                pendingId: pendingDownload.id || null,
               })
             } catch (e) {
               console.error('reject_pending_download failed:', e)
             }
+            pendingDownloadRef.current = null
             setPendingDownload(null)
           }
+          optionsDialogOpenRef.current = open
           setShowOptionsDialog(open)
         }}
         url={downloadUrl}
@@ -765,40 +889,51 @@ export function DownloadManager() {
       />
 
       {/* CDN Link Recovery Modal */}
-      {expiredTask && (
-        <LinkExpiredModal
-          taskId={expiredTask.id}
-          filename={expiredTask.filename}
-          referrer={expiredTask.referrer}
-          errorMsg={expiredTask.errorMsg}
-          onAutoRecover={handleAutoRecover}
-          onManualRecover={handleManualRecover}
-          onDismiss={handleDismissRecovery}
-        />
-      )}
+      <AnimatePresence>
+        {expiredTask && (
+          <LinkExpiredModal
+            key={expiredTask.id}
+            taskId={expiredTask.id}
+            filename={expiredTask.filename}
+            referrer={expiredTask.referrer}
+            errorMsg={expiredTask.errorMsg}
+            onAutoRecover={handleAutoRecover}
+            onManualRecover={handleManualRecover}
+            onDismiss={handleDismissRecovery}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Context Menu */}
-      {contextMenu && (
-        <ContextMenu
-          x={contextMenu.x}
-          y={contextMenu.y}
-          file={contextMenu.file}
-          onClose={() => setContextMenu(null)}
-          onPause={handlePauseSingle}
-          onResume={handleResumeSingle}
-          onCancel={handleCancelSingle}
-          onDelete={handleDeleteSingle}
-          onCopyUrl={handleCopyUrl}
-          onOpenFolder={handleOpenFolder}
-          onShowDetail={(id) => { setDetailFileId(id); setContextMenu(null) }}
-        />
-      )}
+      <AnimatePresence>
+        {contextMenu && (
+          <ContextMenu
+            key={`${contextMenu.file.id}-${contextMenu.x}-${contextMenu.y}`}
+            x={contextMenu.x}
+            y={contextMenu.y}
+            file={contextMenu.file}
+            onClose={() => setContextMenu(null)}
+            onPause={handlePauseSingle}
+            onResume={handleResumeSingle}
+            onCancel={handleCancelSingle}
+            onDelete={handleDeleteSingle}
+            onCopyUrl={handleCopyUrl}
+            onOpenFolder={handleOpenFolder}
+            onShowDetail={(id) => { setDetailFileId(id); setContextMenu(null) }}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Detail Panel */}
-      <DownloadDetailPanel
-        fileId={detailFileId}
-        onClose={() => setDetailFileId(null)}
-      />
+      <AnimatePresence>
+        {detailFileId && (
+          <DownloadDetailPanel
+            key={detailFileId}
+            fileId={detailFileId}
+            onClose={() => setDetailFileId(null)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   )
 }

@@ -14,18 +14,6 @@ fn chrome_origins() -> Vec<String> {
     ]
 }
 
-fn merged_manifest(app_exe: &Path) -> Value {
-    json!({
-        "name": NATIVE_HOST_NAME,
-        "description": "VeloxDownloader Native Messaging Host",
-        "path": app_exe.to_string_lossy(),
-        "type": "stdio",
-        "allowed_origins": chrome_origins(),
-        "allowed_extensions": NATIVE_HOST_FIREFOX_IDS,
-    })
-}
-
-#[cfg(any(target_os = "linux", test))]
 fn chrome_manifest(app_exe: &Path) -> Value {
     json!({
         "name": NATIVE_HOST_NAME,
@@ -36,7 +24,6 @@ fn chrome_manifest(app_exe: &Path) -> Value {
     })
 }
 
-#[cfg(any(target_os = "linux", test))]
 fn firefox_manifest(app_exe: &Path) -> Value {
     json!({
         "name": NATIVE_HOST_NAME,
@@ -55,19 +42,36 @@ pub fn register_for(app_exe: &Path) -> Result<()> {
 
     let dir = crate::paths::config_dir();
     fs::create_dir_all(&dir)?;
-    let manifest_path = dir.join("com.velox.downloader-host.json");
+
+    // Firefox rejects manifests that contain "allowed_origins", while Chromium
+    // browsers reject "allowed_extensions". Keep one manifest per browser family.
+    // Both browsers expect the file to be named after the host, so each family
+    // gets its own folder.
+    let chrome_dir = dir.join("chrome");
+    let firefox_dir = dir.join("firefox");
+    fs::create_dir_all(&chrome_dir)?;
+    fs::create_dir_all(&firefox_dir)?;
+    let chrome_path = chrome_dir.join(format!("{NATIVE_HOST_NAME}.json"));
+    let firefox_path = firefox_dir.join(format!("{NATIVE_HOST_NAME}.json"));
     fs::write(
-        &manifest_path,
-        serde_json::to_string_pretty(&merged_manifest(app_exe))?,
+        &chrome_path,
+        serde_json::to_string_pretty(&chrome_manifest(app_exe))?,
     )?;
-    let manifest_path_str = manifest_path.to_string_lossy().to_string();
+    fs::write(
+        &firefox_path,
+        serde_json::to_string_pretty(&firefox_manifest(app_exe))?,
+    )?;
 
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    for browser in ["Google\\Chrome", "Mozilla", "Microsoft\\Edge"] {
+    for browser in ["Google\\Chrome", "Microsoft\\Edge"] {
         let subkey = format!("Software\\{browser}\\NativeMessagingHosts\\{NATIVE_HOST_NAME}");
         let (key, _) = hkcu.create_subkey(&subkey)?;
-        key.set_value("", &manifest_path_str)?;
+        key.set_value("", &chrome_path.to_string_lossy().to_string())?;
     }
+    let (key, _) = hkcu.create_subkey(&format!(
+        "Software\\Mozilla\\NativeMessagingHosts\\{NATIVE_HOST_NAME}"
+    ))?;
+    key.set_value("", &firefox_path.to_string_lossy().to_string())?;
     Ok(())
 }
 
@@ -114,14 +118,24 @@ pub fn unregister() -> Result<()> {
     use winreg::RegKey;
 
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    for browser in ["Google\\Chrome", "Mozilla", "Microsoft\\Edge"] {
+    for browser in ["Google\\Chrome", "Microsoft\\Edge", "Mozilla"] {
         let subkey = format!("Software\\{browser}\\NativeMessagingHosts\\{NATIVE_HOST_NAME}");
         let _ = hkcu.delete_subkey_all(&subkey);
     }
-    let manifest_path = crate::paths::config_dir().join("com.velox.downloader-host.json");
-    if manifest_path.exists() {
-        let _ = std::fs::remove_file(manifest_path);
+    let dir = crate::paths::config_dir();
+    for file in [
+        dir.join("chrome").join(format!("{NATIVE_HOST_NAME}.json")),
+        dir.join("firefox").join(format!("{NATIVE_HOST_NAME}.json")),
+        // Manifests written by older versions.
+        dir.join("com.velox.downloader-host.json"),
+        dir.join("com.velox.downloader-firefox.json"),
+    ] {
+        if file.exists() {
+            let _ = std::fs::remove_file(file);
+        }
     }
+    let _ = std::fs::remove_dir(dir.join("chrome"));
+    let _ = std::fs::remove_dir(dir.join("firefox"));
     Ok(())
 }
 
@@ -159,7 +173,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn manifests_have_expected_name_and_extensions() {
+    fn manifests_are_browser_specific() {
         let exe = Path::new("/opt/velox-downloader");
         let chrome = chrome_manifest(exe);
         assert_eq!(chrome["name"], NATIVE_HOST_NAME);
@@ -170,10 +184,5 @@ mod tests {
         assert_eq!(firefox["name"], NATIVE_HOST_NAME);
         assert_eq!(firefox["allowed_extensions"].as_array().unwrap().len(), 1);
         assert!(firefox.get("allowed_origins").is_none());
-
-        let merged = merged_manifest(exe);
-        assert_eq!(merged["name"], NATIVE_HOST_NAME);
-        assert!(merged.get("allowed_origins").is_some());
-        assert!(merged.get("allowed_extensions").is_some());
     }
 }

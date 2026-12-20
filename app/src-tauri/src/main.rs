@@ -95,6 +95,8 @@ pub struct AppConfig {
     proxies: Vec<String>,
     #[serde(default)]
     apply_updates_on_close: bool,
+    #[serde(default = "default_language")]
+    language: String,
 }
 
 impl Default for AppConfig {
@@ -120,8 +122,13 @@ impl Default for AppConfig {
             blocked_domains: Vec::new(),
             proxies: Vec::new(),
             apply_updates_on_close: false,
+            language: default_language(),
         }
     }
+}
+
+fn default_language() -> String {
+    "en".to_string()
 }
 
 pub struct AppState {
@@ -131,13 +138,19 @@ pub struct AppState {
     pub config: Mutex<AppConfig>,
     pub active_tunnels: Mutex<std::collections::HashMap<u64, TcpStream>>,
     pub launched_by_browser: AtomicBool,
+    /// Direct native-messaging stdio channel is alive (app launched by the browser).
+    pub direct_native_active: AtomicBool,
     /// Downloads received from the browser extension that the frontend has not
     /// consumed yet (e.g. app cold-started from the browser before webview mounted).
     pub pending_downloads: Mutex<Vec<PendingDownload>>,
+    /// Pending downloads not settled yet (neither confirmed nor rejected), keyed by extension id.
+    /// Value: (download, originating Tunnel id; None for direct stdio).
+    pub active_pending: Mutex<std::collections::HashMap<String, (PendingDownload, Option<u64>)>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PendingDownload {
+    pub id: String,
     pub url: String,
     pub filename: Option<String>,
     pub size: u64,
@@ -168,7 +181,9 @@ impl Default for AppState {
             config: Mutex::new(load_config()),
             active_tunnels: Mutex::new(std::collections::HashMap::new()),
             launched_by_browser: AtomicBool::new(false),
+            direct_native_active: AtomicBool::new(false),
             pending_downloads: Mutex::new(Vec::new()),
+            active_pending: Mutex::new(std::collections::HashMap::new()),
         }
     }
 }
@@ -196,6 +211,12 @@ pub struct TunnelResponse {
 // ========== BROADCAST TO PROXIES/EXTENSION ==========
 
 fn broadcast_to_extension(state: &AppState, response: &TunnelResponse) {
+    // Direct stdio native messaging (app launched by the browser) also receives
+    // spontaneous notifications framed as TunnelResponse messages.
+    if state.direct_native_active.load(Ordering::SeqCst) {
+        let _ = write_native_message(response);
+    }
+
     let mut tunnels = state.active_tunnels.lock().unwrap();
     if let Ok(json_str) = serde_json::to_string(response) {
         let json_line = format!("{}\n", json_str);
@@ -207,6 +228,98 @@ fn broadcast_to_extension(state: &AppState, response: &TunnelResponse) {
                 true // Keep connection
             }
         });
+    }
+}
+
+/// Explicit graceful shutdown notification so the extension can resume unresolved
+/// downloads immediately instead of waiting for the native messaging pipe to close.
+pub(crate) fn notify_app_closing(state: &AppState, reason: &str) {
+    broadcast_to_extension(
+        state,
+        &TunnelResponse {
+            success: true,
+            data: Some(serde_json::json!({
+                "type": "app_closing",
+                "reason": reason,
+            })),
+            error: None,
+            request_id: None,
+        },
+    );
+}
+
+/// Remove active pending downloads matching id (or legacy url fallback) from both
+/// the active map and the unread queue. Returns the removed pending ids.
+fn remove_pending_ids(state: &AppState, pending_id: Option<&str>, url: &str) -> Vec<String> {
+    let mut removed_ids: Vec<String> = Vec::new();
+    {
+        let mut active = state.active_pending.lock().unwrap();
+        if let Some(id) = pending_id {
+            if active.remove(id).is_some() {
+                removed_ids.push(id.to_string());
+            }
+        } else if let Some(key) = active
+            .iter()
+            .find(|(_, (pending, _))| pending.url == url)
+            .map(|(key, _)| key.clone())
+        {
+            active.remove(&key);
+            removed_ids.push(key);
+        }
+    }
+    if !removed_ids.is_empty() {
+        let mut queue = state.pending_downloads.lock().unwrap();
+        queue.retain(|pending| !removed_ids.contains(&pending.id));
+    }
+    removed_ids
+}
+
+fn notify_downloads_accepted(state: &AppState, ids: Vec<String>) {
+    if ids.is_empty() {
+        return;
+    }
+    broadcast_to_extension(
+        state,
+        &TunnelResponse {
+            success: true,
+            data: Some(serde_json::json!({
+                "type": "download_accepted",
+                "ids": ids,
+            })),
+            error: None,
+            request_id: None,
+        },
+    );
+}
+
+/// Native messaging channel (direct stdio or a TCP proxy tunnel) closed.
+/// The extension resumes its pending downloads in the browser, so drop them here
+/// and tell the frontend to close/remove the corresponding confirmation UI.
+fn handle_native_channel_closed(state: &AppState, tunnel_id: Option<u64>) {
+    let cancelled_ids: Vec<String> = {
+        let mut active = state.active_pending.lock().unwrap();
+        let matching: Vec<String> = active
+            .iter()
+            .filter(|(_, (_, owner))| match tunnel_id {
+                Some(id) => *owner == Some(id),
+                None => owner.is_none(),
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in &matching {
+            active.remove(id);
+        }
+        matching
+    };
+    if cancelled_ids.is_empty() {
+        return;
+    }
+    {
+        let mut queue = state.pending_downloads.lock().unwrap();
+        queue.retain(|pending| !cancelled_ids.contains(&pending.id));
+    }
+    if let Some(handle) = state.app_handle.lock().unwrap().clone() {
+        let _ = handle.emit("pending-downloads-cancelled", cancelled_ids);
     }
 }
 
@@ -306,9 +419,23 @@ async fn pipeline_add_download(
     // 1. Probe the URL to determine strategy, validate content, and get metadata
     let probe_result = download::probe::probe_url_with_cookies(&effective_url, &referrer, &cookies).await.ok();
     if let Some(ref probe) = probe_result {
-        if filename.is_none() {
-            filename = probe.filename.clone();
+        let probe_filename = probe.filename.clone();
+
+        // If the probe extracted a filename from the Content-Disposition header,
+        // prefer it when the current name looks URL-derived (no extension, e.g. a
+        // GitHub release-asset UUID path). Content-Disposition is the server's
+        // authoritative filename.
+        if probe.content_disposition.is_some() && probe_filename.is_some() {
+            let current_has_ext = filename.as_ref().map(|f| f.contains('.')).unwrap_or(false);
+            if !current_has_ext {
+                filename = probe_filename;
+            } else if filename.is_none() {
+                filename = probe_filename;
+            }
+        } else if filename.is_none() {
+            filename = probe_filename;
         }
+
         if size == 0 {
             size = probe.size;
         }
@@ -446,9 +573,34 @@ async fn confirm_download(
     size: u64,
     referrer: String,
     cookies: String,
+    pending_id: Option<String>,
     state: State<'_, Arc<AppState>>,
 ) -> Result<Download, String> {
-    pipeline_add_download(&state, url, Some(filename), size, "ui-confirm", referrer, cookies, path).await
+    if let Some(ref id) = pending_id {
+        if !state.active_pending.lock().unwrap().contains_key(id) {
+            return Err("Pending download was cancelled".to_string());
+        }
+    }
+    let result = pipeline_add_download(
+        &state,
+        url.clone(),
+        Some(filename),
+        size,
+        "ui-confirm",
+        referrer,
+        cookies,
+        path,
+    )
+    .await;
+    if result.is_ok() {
+        let removed = remove_pending_ids(&state, pending_id.as_deref(), &url);
+        let accepted_ids = match pending_id {
+            Some(id) => vec![id],
+            None => removed,
+        };
+        notify_downloads_accepted(&state, accepted_ids);
+    }
+    result
 }
 
 #[tauri::command]
@@ -661,6 +813,7 @@ async fn get_config(state: State<'_, Arc<AppState>>) -> Result<serde_json::Value
             "blockedDomains": config.blocked_domains,
             "proxies": config.proxies,
             "applyUpdatesOnClose": config.apply_updates_on_close,
+            "language": config.language,
         }
     }))
 }
@@ -673,6 +826,7 @@ async fn update_config(state: State<'_, Arc<AppState>>, key: String, value: serd
         "defaultDownloadFolder" => if let Some(s) = value.as_str() { config.default_download_folder = s.to_string(); },
         "defaultConnections" => if let Some(n) = value.as_u64() { config.default_connections = n as usize; },
         "applyUpdatesOnClose" => if let Some(b) = value.as_bool() { config.apply_updates_on_close = b; },
+        "language" => if let Some(s) = value.as_str() { config.language = s.to_string(); },
         "speedPresets" => {
             if let Some(obj) = value.as_object() {
                 let mut map = std::collections::HashMap::new();
@@ -697,6 +851,158 @@ async fn update_config(state: State<'_, Arc<AppState>>, key: String, value: serd
     }
     
     Ok(serde_json::json!({"code": 1, "message": "Config updated"}))
+}
+
+#[tauri::command]
+async fn apply_tray_language(state: State<'_, Arc<AppState>>) -> Result<serde_json::Value, String> {
+    // Pause all active downloads safely before applying the language change.
+    let active_ids = {
+        let engine_lock = state.download_engine.lock().await;
+        let engine_arc = match engine_lock.as_ref() {
+            Some(e) => e.clone(),
+            None => return Ok(serde_json::json!({"code": 1, "message": "Engine not initialized"})),
+        };
+        let engine_guard = engine_arc.read().await;
+        let engine = match engine_guard.as_ref() {
+            Some(e) => e,
+            None => return Ok(serde_json::json!({"code": 1, "message": "Engine not available"})),
+        };
+        engine.active_download_ids().await
+    };
+
+    for id in active_ids {
+        let _ = engine_pause_download(id, state.clone()).await;
+    }
+
+    let language = state.config.lock().unwrap().language.clone();
+    if let Some(handle) = state.app_handle.lock().unwrap().clone() {
+        if let Some(tray) = handle.tray_by_id("main-tray") {
+            let menu = build_tray_menu(&handle, &language).map_err(|e| e.to_string())?;
+            tray.set_menu(Some(menu)).map_err(|e| e.to_string())?;
+        }
+    }
+
+    Ok(serde_json::json!({
+        "code": 1,
+        "message": "Downloads paused. Tray language updated."
+    }))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BatchDownloadItem {
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub filename: Option<String>,
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub chunks: Option<usize>,
+    #[serde(default)]
+    pub max_speed: Option<u64>,
+    #[serde(default)]
+    pub size: Option<u64>,
+    #[serde(default)]
+    pub referrer: Option<String>,
+    #[serde(default)]
+    pub cookies: Option<String>,
+    #[serde(default)]
+    pub pending_id: Option<String>,
+}
+
+#[tauri::command]
+async fn add_batch_downloads(
+    items: Vec<BatchDownloadItem>,
+    state: State<'_, Arc<AppState>>,
+) -> Result<serde_json::Value, String> {
+    if items.is_empty() {
+        return Err("No items to download".to_string());
+    }
+
+    let mut count: u64 = 0;
+    let mut errors: Vec<String> = Vec::new();
+    let mut accepted_ids: Vec<String> = Vec::new();
+    let mut failed_pending: Vec<(String, String, String)> = Vec::new();
+
+    for item in items {
+        let url = item.url.trim().to_string();
+        let pending_id = item.pending_id.clone();
+        let referrer = item.referrer.unwrap_or_default();
+        let cookies = item.cookies.unwrap_or_default();
+
+        if !url.starts_with("http://") && !url.starts_with("https://") {
+            errors.push(format!("Invalid URL: {}", url));
+            if let Some(id) = pending_id {
+                remove_pending_ids(&state, Some(&id), &url);
+                failed_pending.push((id, url, referrer));
+            }
+            continue;
+        }
+
+        if let Some(ref id) = pending_id {
+            if !state.active_pending.lock().unwrap().contains_key(id) {
+                errors.push("Pending download was cancelled".to_string());
+                continue;
+            }
+        }
+
+        let referrer_for_fallback = referrer.clone();
+        match pipeline_add_download(
+            &state,
+            url.clone(),
+            item.filename,
+            item.size.unwrap_or(0),
+            "ui-batch",
+            referrer,
+            cookies,
+            item.path,
+        )
+        .await
+        {
+            Ok(_) => {
+                count += 1;
+                if let Some(id) = pending_id {
+                    remove_pending_ids(&state, Some(&id), &url);
+                    accepted_ids.push(id);
+                }
+            }
+            Err(e) => {
+                errors.push(e);
+                if let Some(id) = pending_id {
+                    remove_pending_ids(&state, Some(&id), &url);
+                    failed_pending.push((id, url, referrer_for_fallback));
+                }
+            }
+        }
+    }
+
+    notify_downloads_accepted(&state, accepted_ids);
+    for (id, url, referrer) in failed_pending {
+        broadcast_to_extension(
+            &state,
+            &TunnelResponse {
+                success: true,
+                data: Some(serde_json::json!({
+                    "type": "browser_download",
+                    "id": id,
+                    "url": url,
+                    "referrer": referrer,
+                })),
+                error: None,
+                request_id: None,
+            },
+        );
+    }
+
+    if count == 0 {
+        return Err(format!("No downloads started: {}", errors.join(", ")));
+    }
+
+    Ok(serde_json::json!({
+        "code": 1,
+        "count": count,
+        "errors": errors,
+    }))
 }
 
 #[tauri::command]
@@ -756,14 +1062,25 @@ async fn update_blocked_domains(domains: Vec<String>, state: State<'_, Arc<AppSt
 }
 
 #[tauri::command]
-async fn reject_pending_download(url: String, referrer: String, state: State<'_, Arc<AppState>>) -> Result<(), String> {
+async fn reject_pending_download(
+    url: String,
+    referrer: String,
+    pending_id: Option<String>,
+    state: State<'_, Arc<AppState>>,
+) -> Result<(), String> {
+    let removed = remove_pending_ids(&state, pending_id.as_deref(), &url);
+    let notify_id = pending_id.or_else(|| removed.first().cloned());
+    let mut data = serde_json::json!({
+        "type": "browser_download",
+        "url": url,
+        "referrer": referrer,
+    });
+    if let Some(id) = notify_id {
+        data["id"] = serde_json::json!(id);
+    }
     broadcast_to_extension(&state, &TunnelResponse {
         success: true,
-        data: Some(serde_json::json!({
-            "type": "browser_download",
-            "url": url,
-            "referrer": referrer,
-        })),
+        data: Some(data),
         error: None,
         request_id: None,
     });
@@ -881,21 +1198,25 @@ fn write_native_message(response: &TunnelResponse) -> Result<(), String> {
 fn start_native_messaging(state: Arc<AppState>) {
     thread::spawn(move || {
         log::info!("Starting native messaging loop");
+        state.direct_native_active.store(true, Ordering::SeqCst);
         while !state.shutdown_flag.load(Ordering::SeqCst) {
             match read_native_message() {
                 Ok(Some(message)) => {
                     let state_clone = state.clone();
                     tauri::async_runtime::spawn(async move {
-                        let response = process_native_message_async(&message, &state_clone).await;
+                        let response = process_native_message_async(&message, &state_clone, None).await;
                         let _ = write_native_message(&response);
                     });
                 }
-                Ok(None) => thread::sleep(std::time::Duration::from_millis(15)),
+                Ok(None) => break,
                 Err(e) => {
                     let _ = write_native_message(&TunnelResponse { success: false, data: None, error: Some(e), request_id: None });
+                    break;
                 }
             }
         }
+        state.direct_native_active.store(false, Ordering::SeqCst);
+        handle_native_channel_closed(&state, None);
     });
 }
 
@@ -903,13 +1224,14 @@ fn start_native_messaging(state: Arc<AppState>) {
 async fn process_native_message_async(
     message: &TunnelMessage,
     state: &Arc<AppState>,
+    tunnel_id: Option<u64>,
 ) -> TunnelResponse {
     let req_id = message.request_id.clone();
 
     match message.msg_type.as_str() {
         "new_download" => {
             if let Some(url) = message.payload.get("url").and_then(|v| v.as_str()) {
-                let filename = message.payload.get("filename")
+                let extension_filename = message.payload.get("filename")
                     .and_then(|v| v.as_str())
                     .filter(|s| !s.is_empty())
                     .map(|s| s.to_string());
@@ -929,16 +1251,55 @@ async fn process_native_message_async(
                     .unwrap_or("")
                     .to_string();
 
+                // Probe the URL to get the real filename from Content-Disposition
+                // (e.g. GitHub release assets redirect to a signed URL whose path
+                // is a UUID, but Content-Disposition carries the true file name).
+                // Do this before emitting pending-download so the frontend shows
+                // the correct name in the options dialog.
+                let probed = download::probe::probe_url_with_cookies(url, &referrer, &cookies).await.ok();
+
+                let final_filename = match (&extension_filename, &probed) {
+                    // If the extension gave us a name that looks URL-derived (no dot/extension)
+                    // and the probe found a real filename via Content-Disposition, prefer it.
+                    (Some(ext_name), Some(probe)) if probe.content_disposition.is_some()
+                        && !ext_name.contains('.') =>
+                        probe.filename.clone().or_else(|| Some(ext_name.clone())),
+                    (Some(ext_name), _) => Some(ext_name.clone()),
+                    (None, Some(probe)) => probe.filename.clone(),
+                    (None, None) => None,
+                };
+
+                let final_size = if size == 0 {
+                    probed.as_ref().map(|p| p.size).unwrap_or(0)
+                } else {
+                    size
+                };
+
+                let pending_id = message
+                    .payload
+                    .get("id")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.is_empty())
+                    .map(|s| s.to_string())
+                    .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+
                 // Queue the pending download first: the webview may not be ready yet
                 // when the app is cold-started by the browser (native message arrives
                 // before Tauri setup / before the frontend registers its listener).
-                state.pending_downloads.lock().unwrap().push(PendingDownload {
+                let pending = PendingDownload {
+                    id: pending_id.clone(),
                     url: url.to_string(),
-                    filename: filename.clone(),
-                    size,
+                    filename: final_filename.clone(),
+                    size: final_size,
                     referrer: referrer.clone(),
                     cookies: cookies.clone(),
-                });
+                };
+                state.pending_downloads.lock().unwrap().push(pending.clone());
+                state
+                    .active_pending
+                    .lock()
+                    .unwrap()
+                    .insert(pending_id.clone(), (pending, tunnel_id));
 
                 // Wake up the frontend if it is already running and show the window.
                 if let Some(handle) = state.app_handle.lock().unwrap().clone() {
@@ -949,9 +1310,10 @@ async fn process_native_message_async(
                     }
 
                     let _ = handle.emit("pending-download", serde_json::json!({
+                        "id": pending_id,
                         "url": url,
-                        "filename": filename,
-                        "size": size,
+                        "filename": final_filename,
+                        "size": final_size,
                         "referrer": referrer,
                         "cookies": cookies,
                     }));
@@ -1024,7 +1386,7 @@ fn start_tcp_server(state: Arc<AppState>) {
                     if bytes == 0 { break; }
 
                     if let Ok(msg) = serde_json::from_str::<TunnelMessage>(&line) {
-                        let response = process_native_message_async(&msg, &state_clone).await;
+                        let response = process_native_message_async(&msg, &state_clone, Some(tunnel_id)).await;
                         let resp_line = match serde_json::to_string(&response) {
                             Ok(s) => format!("{}\n", s),
                             Err(_) => break,
@@ -1039,6 +1401,7 @@ fn start_tcp_server(state: Arc<AppState>) {
 
                 // Connection closed: remove the tunnel clone to avoid leaking sockets
                 state_clone.active_tunnels.lock().unwrap().remove(&tunnel_id);
+                handle_native_channel_closed(&state_clone, Some(tunnel_id));
             });
         }
     }
@@ -1071,6 +1434,10 @@ fn run_as_proxy(mut stream: TcpStream) {
             }
             line.clear();
         }
+        // The main app closed the TCP tunnel (normal quit or crash). The browser still
+        // keeps our stdin open, so exit the proxy process now to close stdout/stdin and
+        // let the extension see the native port disconnect immediately.
+        std::process::exit(0);
     });
     
     // Thread: Standard Input -> TCP Stream
@@ -1159,6 +1526,30 @@ fn configure_webview2() {
 
 // ========== MAIN ENTRY POINT ==========
 
+fn build_tray_menu<R: tauri::Runtime, M: tauri::Manager<R>>(
+    app: &M,
+    language: &str,
+) -> Result<tauri::menu::Menu<R>, Box<dyn std::error::Error>> {
+    let t = |key_en: &str, key_es: &str| -> String {
+        if language == "es" { key_es.to_string() } else { key_en.to_string() }
+    };
+
+    let showhide = tauri::menu::MenuItemBuilder::with_id("showhide", &t("Hide", "Ocultar")).build(app)?;
+    let settings_item = tauri::menu::MenuItemBuilder::with_id("settings", &t("Settings", "Configuración")).build(app)?;
+    let check_updates_item = tauri::menu::MenuItemBuilder::with_id("check_updates", &t("Check for updates", "Buscar actualizaciones")).build(app)?;
+    let quit_item = tauri::menu::MenuItemBuilder::with_id("quit", &t("Quit", "Salir")).build(app)?;
+
+    let menu = tauri::menu::MenuBuilder::new(app)
+        .item(&showhide)
+        .item(&settings_item)
+        .item(&check_updates_item)
+        .separator()
+        .item(&quit_item)
+        .build()?;
+
+    Ok(menu)
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
 
@@ -1217,25 +1608,13 @@ fn main() {
 
             // ---------- System tray ----------
 
-            let showhide = tauri::menu::MenuItemBuilder::with_id("showhide", "Ocultar")
-                .build(app)?;
-            let settings_item = tauri::menu::MenuItemBuilder::with_id("settings", "Configuración")
-                .build(app)?;
-            let check_updates_item =
-                tauri::menu::MenuItemBuilder::with_id("check_updates", "Buscar actualizaciones")
-                    .build(app)?;
-            let quit_item = tauri::menu::MenuItemBuilder::with_id("quit", "Salir")
-                .build(app)?;
-            let tray_menu = tauri::menu::MenuBuilder::new(app)
-                .item(&showhide)
-                .item(&settings_item)
-                .item(&check_updates_item)
-                .separator()
-                .item(&quit_item)
-                .build()?;
+            let config = state.config.lock().unwrap();
+            let language = config.language.clone();
+            drop(config);
 
-            let showhide_tray = showhide.clone();
-            let _tray = tauri::tray::TrayIconBuilder::new()
+            let tray_menu = build_tray_menu(app.handle(), &language)?;
+
+            let _tray = tauri::tray::TrayIconBuilder::with_id("main-tray")
                 .icon(app.default_window_icon().unwrap().clone())
                 .tooltip("Velox Downloader")
                 .menu(&tray_menu)
@@ -1247,12 +1626,10 @@ fn main() {
                                 let is_visible = window.is_visible().unwrap_or(false);
                                 if is_visible {
                                     let _ = window.hide();
-                                    let _ = showhide_tray.set_text("Mostrar");
                                 } else {
                                     let _ = window.show();
                                     let _ = window.unminimize();
                                     let _ = window.set_focus();
-                                    let _ = showhide_tray.set_text("Ocultar");
                                 }
                             }
                         }
@@ -1273,6 +1650,7 @@ fn main() {
                         "quit" => {
                             let apply_on_close = {
                                 let state = app_handle.state::<Arc<AppState>>();
+                                notify_app_closing(&state, "normal");
                                 let config = state.config.lock().unwrap();
                                 config.apply_updates_on_close
                             };
@@ -1308,12 +1686,10 @@ fn main() {
             // ---------- Window close → hide to tray ----------
             if let Some(window) = app.get_webview_window("main") {
                 let w = window.clone();
-                let showhide_close = showhide.clone();
                 window.on_window_event(move |event| {
                     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                         api.prevent_close();
                         let _ = w.hide();
-                        let _ = showhide_close.set_text("Show");
                     }
                 });
 
@@ -1348,6 +1724,15 @@ fn main() {
                     let cp_manager = crate::download::checkpoint::CheckpointManager::new(cp_dir);
                     if let Ok(task_ids) = cp_manager.list_checkpoints().await {
                         for id in task_ids {
+                            // Only restore checkpoints whose partial file physically exists.
+                            // Checkpoints whose .part was deleted (e.g. manual deletion,
+                            // disk cleanup, or a failed move) would otherwise appear briefly
+                            // and then vanish when the resume attempt fails.
+                            if !cp_manager.get_part_file(&id).await.is_some() {
+                                // Remove the orphaned meta file so it never shows up.
+                                let _ = cp_manager.cleanup_checkpoint(&id).await;
+                                continue;
+                            }
                             if let Ok(Some(task)) = cp_manager.load_checkpoint(&id).await {
                                 engine.add_existing_task(task).await;
                             }
@@ -1435,6 +1820,8 @@ fn main() {
             get_file_icon,
             get_config,
             update_config,
+            apply_tray_language,
+            add_batch_downloads,
             update_queues,
             pick_folder,
             update_proxies,

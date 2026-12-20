@@ -2,6 +2,9 @@
 
 import { useTranslation } from 'react-i18next'
 import type React from "react"
+import { motion } from "motion/react"
+import { applyTrayLanguage, persistLanguage } from '../i18n'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog"
 import {
     Download,
     CloudCog,
@@ -121,6 +124,39 @@ export function Toolbar({
     const [tempSpeedPresets, setTempSpeedPresets] = useState<{ slow: number; medium: number; fast: number; unlimited: number }>({
         slow: 1, medium: 2, fast: 5, unlimited: 0
     })
+    const [languagePrompt, setLanguagePrompt] = useState<string | null>(null)
+    const [savingLanguage, setSavingLanguage] = useState(false)
+    const [languageError, setLanguageError] = useState('')
+
+    const requestLanguageChange = (newLng: string) => {
+        if (newLng === i18n.language) return
+        setLanguageError('')
+        setLanguagePrompt(newLng)
+    }
+
+    const applyLanguageChange = async (applyNow: boolean) => {
+        if (!languagePrompt) return
+        setSavingLanguage(true)
+        setLanguageError('')
+        try {
+            await persistLanguage(languagePrompt)
+            if (applyNow) {
+                try {
+                    await applyTrayLanguage()
+                } catch (e) {
+                    console.warn('Failed to apply tray language:', e)
+                }
+                window.location.reload()
+                return
+            }
+            setLanguagePrompt(null)
+        } catch (e) {
+            console.error('Failed to save language:', e)
+            setLanguageError(t('toolbar.languageSaveError'))
+        } finally {
+            setSavingLanguage(false)
+        }
+    }
 
     const handleMinimize = async () => {
         try {
@@ -379,9 +415,11 @@ export function Toolbar({
     {/* 2. Middle Control Buttons (Agrandados) */}
     <div className="no-drag flex items-center gap-1.5 bg-secondary border border-white/[0.04] px-2 py-1 rounded-full justify-self-center">
         <button
+            type="button"
             onClick={onAddDownload}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary text-primary-foreground text-[13px] font-bold transition-all duration-200 active:scale-[0.97]"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary text-primary-foreground text-[13px] font-bold transition-all duration-200 active:scale-[0.97] hover:bg-primary-light hover:shadow-[0_0_16px_rgba(0,229,255,0.25)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-secondary"
             title={t('toolbar.add')}
+            aria-label={t('toolbar.add')}
         >
             <Plus className="h-3.5 w-3.5 stroke-[3.5]" />
             <span>{t('toolbar.add')}</span>
@@ -417,13 +455,15 @@ export function Toolbar({
         <div className="w-px h-4 bg-white/[0.08] mx-0.5" />
 
         <button
+            type="button"
             onClick={() => setShowQueues(true)}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[13px] font-semibold transition-all duration-200 ${
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[13px] font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                 queues.length > 0
                     ? "bg-accent/15 text-accent border border-accent/20 hover:bg-accent/25"
                     : "text-muted-foreground hover:text-white hover:bg-white/[0.04]"
             }`}
             title={t('toolbar.queues')}
+            aria-label={t('toolbar.queues')}
         >
             <ListRestart className="h-4 w-4" />
             <span className="hidden md:inline">{t('toolbar.queues')}</span>
@@ -446,9 +486,11 @@ export function Toolbar({
         </div>
 
         <button
+            type="button"
             onClick={handleOpenSettings}
-            className="p-2 rounded-lg bg-white/[0.02] border border-white/[0.05] text-muted-foreground hover:text-white hover:bg-white/[0.06] transition-all"
+            className="p-2 rounded-lg bg-white/[0.02] border border-white/[0.05] text-muted-foreground hover:text-white hover:bg-white/[0.06] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             title={t('toolbar.settings')}
+            aria-label={t('toolbar.settings')}
         >
             <Settings className="h-4.5 w-4.5" />
         </button>
@@ -456,13 +498,13 @@ export function Toolbar({
         <div className="w-px h-6 bg-white/[0.08]" />
 
         <div className="flex items-center gap-1 bg-white/[0.01] border border-white/[0.03] px-1 py-1 rounded-lg">
-            <button onClick={handleMinimize} className="h-6 w-6 rounded-md flex items-center justify-center hover:bg-white/[0.06] transition-colors">
+            <button type="button" onClick={handleMinimize} aria-label={t('toolbar.minimize')} title={t('toolbar.minimize')} className="h-6 w-6 rounded-md flex items-center justify-center hover:bg-white/[0.06] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                 <Minus className="h-3 w-3 text-muted-foreground hover:text-white" />
             </button>
-            <button onClick={handleMaximize} className="h-6 w-6 rounded-md flex items-center justify-center hover:bg-white/[0.06] transition-colors">
+            <button type="button" onClick={handleMaximize} aria-label={t('toolbar.maximize')} title={t('toolbar.maximize')} className="h-6 w-6 rounded-md flex items-center justify-center hover:bg-white/[0.06] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                 <Maximize2 className="h-3 w-3 text-muted-foreground hover:text-white" />
             </button>
-            <button onClick={handleClose} className="h-6 w-6 rounded-md flex items-center justify-center hover:bg-red-500/20 transition-colors group">
+            <button type="button" onClick={handleClose} aria-label={t('toolbar.close')} title={t('toolbar.close')} className="h-6 w-6 rounded-md flex items-center justify-center hover:bg-red-500/20 transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive">
                 <X className="h-3 w-3 text-muted-foreground group-hover:text-red-400" />
             </button>
         </div>
@@ -475,8 +517,14 @@ export function Toolbar({
                     className="fixed inset-0 bg-black/90 backdrop-blur-md flex items-center justify-center z-50 animate-fade-in"
                     onClick={() => closeSettings()}
                 >
-                    <div
-                        className="bg-card border border-white/[0.05] rounded-2xl w-[600px] max-w-[95vw] h-[500px] max-h-[90vh] shadow-2xl shadow-black/50 relative overflow-hidden dialog-enter flex flex-col"
+                    <motion.div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={t('toolbar.settings')}
+                        initial={{ opacity: 0, scale: 0.96, y: 10 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                        className="bg-card border border-white/[0.05] rounded-2xl w-[600px] max-w-[95vw] h-[500px] max-h-[90vh] shadow-2xl shadow-black/50 relative overflow-hidden flex flex-col"
                         onClick={e => e.stopPropagation()}
                     >
 
@@ -487,8 +535,10 @@ export function Toolbar({
                                 {t('toolbar.settings')}
                             </h3>
                             <button
+                                type="button"
                                 onClick={() => closeSettings()}
-                                className="text-muted-foreground hover:text-white hover:bg-white/[0.05] p-1.5 rounded-xl transition-colors"
+                                aria-label={t('toolbar.close')}
+                                className="text-muted-foreground hover:text-white hover:bg-white/[0.05] p-1.5 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                             >
                                 <X className="h-4.5 w-4.5" />
                             </button>
@@ -714,7 +764,7 @@ export function Toolbar({
                                             </label>
                                             <select
                                                 value={i18n.language}
-                                                onChange={(e) => i18n.changeLanguage(e.target.value)}
+                                                onChange={(e) => requestLanguageChange(e.target.value)}
                                                 className="w-full bg-background border border-white/[0.05] text-white rounded-xl px-3 py-2 text-sm outline-none focus:border-primary transition-all cursor-pointer"
                                             >
                                                 <option value="es">Español (ES)</option>
@@ -843,7 +893,7 @@ export function Toolbar({
                                         <div className="flex items-center justify-between bg-white/[0.01] border border-white/[0.04] p-4 rounded-xl">
                                             <div>
                                                 <span className="text-[10px] text-muted-foreground uppercase tracking-wider block">{t('toolbar.buildVersion')}</span>
-                                                <span className="text-sm font-semibold text-white font-mono">v{currentVersion || '0.2.0'}</span>
+                                                <span className="text-sm font-semibold text-white font-mono">v{currentVersion || __APP_VERSION__}</span>
                                             </div>
                                             <button
                                                 onClick={handleCheckUpdates}
@@ -940,19 +990,21 @@ export function Toolbar({
                         {/* Modal Footer */}
                         <div className="px-6 py-4 border-t border-white/[0.04] flex gap-3 justify-end shrink-0 bg-white/[0.01] relative z-10">
                             <button
+                                type="button"
                                 onClick={() => closeSettings()}
-                                className="bg-white/[0.02] border border-white/[0.05] text-muted-foreground hover:text-white hover:bg-white/[0.05] px-4 py-2 rounded-xl text-xs font-semibold transition-all"
+                                className="bg-white/[0.02] border border-white/[0.05] text-muted-foreground hover:text-white hover:bg-white/[0.05] px-4 py-2 rounded-xl text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                             >
                                 {t('toolbar.cancelSettings')}
                             </button>
                             <button
+                                type="button"
                                 onClick={handleSaveSettings}
-                                className="bg-primary text-black px-5 py-2 rounded-xl text-xs font-bold transition-all active:scale-[0.98]"
+                                className="bg-primary text-black px-5 py-2 rounded-xl text-xs font-bold transition-all active:scale-[0.98] hover:bg-primary-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card"
                             >
                                 {t('toolbar.saveSettings')}
                             </button>
                         </div>
-                    </div>
+                    </motion.div>
                 </div>,
                 document.body
             )}
@@ -963,8 +1015,14 @@ export function Toolbar({
                     className="fixed inset-0 bg-black/90 backdrop-blur-md flex items-center justify-center z-50 animate-fade-in"
                     onClick={() => setShowQueues(false)}
                 >
-                    <div
-                        className="bg-card border border-white/[0.05] rounded-2xl w-[500px] max-w-[95vw] h-[450px] max-h-[90vh] shadow-2xl shadow-black/50 p-6 relative overflow-hidden dialog-enter flex flex-col"
+                    <motion.div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={t('toolbar.activeQueues')}
+                        initial={{ opacity: 0, scale: 0.96, y: 10 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                        className="bg-card border border-white/[0.05] rounded-2xl w-[500px] max-w-[95vw] h-[450px] max-h-[90vh] shadow-2xl shadow-black/50 p-6 relative overflow-hidden flex flex-col"
                         onClick={e => e.stopPropagation()}
                     >
                         {/* Header */}
@@ -974,8 +1032,10 @@ export function Toolbar({
                                 {t('toolbar.activeQueues')}
                             </h3>
                             <button
+                                type="button"
                                 onClick={() => setShowQueues(false)}
-                                className="text-muted-foreground hover:text-white hover:bg-white/[0.05] p-1.5 rounded-xl transition-colors"
+                                aria-label={t('toolbar.close')}
+                                className="text-muted-foreground hover:text-white hover:bg-white/[0.05] p-1.5 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                             >
                                 <X className="h-4.5 w-4.5" />
                             </button>
@@ -1067,16 +1127,52 @@ export function Toolbar({
                         {/* Footer */}
                         <div className="flex gap-2 mt-4 shrink-0">
                             <button
+                                type="button"
                                 onClick={() => setShowQueues(false)}
-                                className="w-full bg-white/[0.02] border border-white/[0.05] text-muted-foreground hover:text-white hover:bg-white/[0.05] py-2 rounded-xl text-xs font-semibold transition-all"
+                                className="w-full bg-white/[0.02] border border-white/[0.05] text-muted-foreground hover:text-white hover:bg-white/[0.05] py-2 rounded-xl text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                             >
                                 {t('toolbar.close')}
                             </button>
                         </div>
-                    </div>
+                    </motion.div>
                 </div>,
                 document.body
             )}
+            <Dialog open={languagePrompt !== null} onOpenChange={(open) => !open && !savingLanguage && setLanguagePrompt(null)}>
+                <DialogContent className="sm:max-w-[420px] bg-card text-foreground border-border/50 rounded-2xl overflow-hidden p-6 shadow-2xl shadow-primary/10">
+                    <DialogHeader className="space-y-2">
+                        <DialogTitle className="text-lg font-bold text-white">
+                            {t('toolbar.languageConfirmTitle')}
+                        </DialogTitle>
+                        <DialogDescription className="text-sm text-muted-foreground leading-relaxed">
+                            {t('toolbar.languageConfirmDesc', {
+                                language: languagePrompt === 'es' ? 'Español' : 'English',
+                            })}
+                        </DialogDescription>
+                    </DialogHeader>
+                    {languageError && (
+                        <p className="mt-3 text-xs text-destructive" role="alert">{languageError}</p>
+                    )}
+                    <DialogFooter className="mt-5 gap-2">
+                        <button
+                            type="button"
+                            disabled={savingLanguage}
+                            onClick={() => applyLanguageChange(false)}
+                            className="bg-white/[0.02] border border-white/[0.05] text-muted-foreground hover:text-white hover:bg-white/[0.05] px-4 py-2 rounded-xl text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
+                        >
+                            {t('toolbar.languageApplyLater')}
+                        </button>
+                        <button
+                            type="button"
+                            disabled={savingLanguage}
+                            onClick={() => applyLanguageChange(true)}
+                            className="bg-primary text-black px-5 py-2 rounded-xl text-xs font-bold transition-all active:scale-[0.98] hover:bg-primary-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:opacity-50"
+                        >
+                            {savingLanguage ? t('toolbar.languageSaving') : t('toolbar.languageApplyNow')}
+                        </button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </div>
     )
 }
@@ -1093,13 +1189,15 @@ interface ToolbarIconButtonProps {
 function ToolbarIconButton({ icon, onClick, disabled = false, label, destructive = false }: ToolbarIconButtonProps) {
     return (
         <button
+            type="button"
             onClick={onClick}
             disabled={disabled}
-            className={`p-1.5 rounded-full transition-all duration-200 ${
+            aria-label={label}
+            className={`p-1.5 rounded-full transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                 disabled
                     ? "opacity-35 cursor-not-allowed text-muted-foreground"
                     : destructive
-                        ? "text-muted-foreground hover:text-red-400 hover:bg-red-500/10 active:scale-95"
+                        ? "text-muted-foreground hover:text-destructive hover:bg-destructive/10 active:scale-95"
                         : "text-muted-foreground hover:text-white hover:bg-white/[0.05] active:scale-95 hover:scale-105"
             }`}
             title={label}
@@ -1119,15 +1217,24 @@ interface TabButtonProps {
 function TabButton({ icon, label, active, onClick }: TabButtonProps) {
     return (
         <button
+            type="button"
             onClick={onClick}
-            className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-semibold border transition-all duration-200 ${
+            aria-current={active ? "page" : undefined}
+            className={`relative w-full overflow-hidden flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-semibold border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                 active
-                    ? "bg-primary/10 text-white border-primary/30 shadow-[0_0_12px_rgba(0,229,255,0.06)]"
+                    ? "text-white border-transparent"
                     : "border-transparent text-muted-foreground hover:text-white hover:bg-white/[0.03] hover:border-white/5 hover:translate-x-0.5"
             }`}
         >
-            <span className={active ? "text-primary" : "text-muted-foreground"}>{icon}</span>
-            <span className="truncate">{label}</span>
+            {active && (
+                <motion.span
+                    layoutId="settings-tab-active"
+                    className="absolute inset-0 rounded-xl bg-primary/10 border border-primary/30 shadow-[0_0_12px_rgba(0,229,255,0.06)]"
+                    transition={{ type: "spring", stiffness: 520, damping: 40, mass: 0.7 }}
+                />
+            )}
+            <span className={`relative z-10 ${active ? "text-primary" : "text-muted-foreground"}`}>{icon}</span>
+            <span className="relative z-10 truncate">{label}</span>
         </button>
     )
 }

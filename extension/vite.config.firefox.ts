@@ -18,6 +18,9 @@ export default mergeConfig(
           browser_specific_settings: {
             gecko: {
               id: 'velox@downloader.esponjosin',
+              data_collection_permissions: {
+                required: ["none"]
+              }
             },
           },
         } as unknown as ManifestV3Export,

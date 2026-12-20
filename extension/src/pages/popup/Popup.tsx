@@ -2,22 +2,63 @@ import React, { useState, useEffect, useCallback } from 'react';
 import logo from '@assets/img/logo.png';
 import { useI18n } from '@src/useI18n';
 
-// Design System — matches Velox V2 desktop app
+// Design System — matches Velox desktop app (DESIGN.md)
 const C = {
   primary:    '#00E5FF',
   purple:     '#7C3AED',
   green:      '#00FF88',
-  bg:         '#0A0B10',
-  surface:    '#0C0D12',
-  card:       '#0C0D12',
+  bg:         '#030304',
+  surface:    '#0D0E12',
+  card:       '#08090C',
   border:     'rgba(255,255,255,0.05)',
   borderGlow: 'rgba(0,229,255,0.2)',
-  text:       '#FFFFFF',
-  textSecondary: '#B0B8C9',
+  text:       '#F4F5F6',
+  textSecondary: '#E2E8F0',
   textMuted:  '#8A94A6',
-  danger:     '#FF4757',
-  warning:    '#F5A623',
+  danger:     '#FF334B',
+  warning:    '#FFBB00',
 };
+
+// Inline SVG icons (no emoji/glyph icons)
+function MediaTypeIcon({ type }: { type: DetectedMediaItem['type'] }) {
+  const color = type === 'audio' ? C.purple : (type === 'hls' || type === 'dash') ? C.green : C.primary;
+  const common = { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: color, strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  let glyph
+  if (type === 'video') {
+    glyph = <><rect x="2" y="4" width="20" height="16" rx="2" /><polygon points="10 9 15 12 10 15 10 9" /></>
+  } else if (type === 'audio') {
+    glyph = <><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></>
+  } else if (type === 'hls' || type === 'dash') {
+    glyph = <><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8M12 17v4" /></>
+  } else {
+    glyph = <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /></>
+  }
+  return (
+    <span style={{ width: 30, height: 30, borderRadius: 9, backgroundColor: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+      <svg {...common}>{glyph}</svg>
+    </span>
+  );
+}
+
+const IconRefresh = ({ size = 14, spin = false }: { size?: number; spin?: boolean }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={spin ? { animation: 'spin 1.2s linear infinite' } : undefined}>
+    <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" />
+  </svg>
+);
+const IconCheck = ({ size = 13 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
+);
+const IconX = ({ size = 13 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+);
+const IconPlus = ({ size = 14 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M5 12h14" /></svg>
+);
+const IconSearchMedia = () => (
+  <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke={C.textMuted} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ marginBottom: 8, opacity: 0.7 }}>
+    <rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8M12 17v4" /><path d="m10 7 4 2.5L10 12V7z" />
+  </svg>
+);
 
 // Types
 interface VeloxConfig {
@@ -162,29 +203,20 @@ export default function Popup() {
 
   // Media View
   if (view === 'media') {
-    const typeIcon = (t: string) => {
-      switch (t) {
-        case 'video': return '🎬';
-        case 'audio': return '🎵';
-        case 'hls': return '📺';
-        case 'dash': return '📺';
-        default: return '📄';
-      }
-    };
     return (
       <div style={S.root}>
         <style>{animStyles}</style>
 
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-          <button onClick={() => setView('main')} style={S.backBtn} title={t('common.back')}>
+          <button type="button" onClick={() => setView('main')} style={S.backBtn} className="vx-btn" title={t('common.back')} aria-label={t('common.back')}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="M19 12H5M12 5l-7 7 7 7"/>
             </svg>
           </button>
           <div>
             <div style={{ color: C.text, fontSize: 14, fontWeight: 700, letterSpacing: -0.2 }}>{t('popup.mediaDetected')}</div>
-            <div style={{ color: C.textMuted, fontSize: 10, marginTop: 1 }}>
+            <div style={{ color: C.textMuted, fontSize: 11, marginTop: 1 }}>
               {media.length === 1 ? t('popup.mediaFoundOne') : t('popup.mediaFoundMany', { count: media.length })}
             </div>
           </div>
@@ -192,23 +224,26 @@ export default function Popup() {
 
         {/* Refresh button */}
         <button
+          type="button"
           onClick={loadMedia}
+          className="vx-btn"
           style={{
             ...S.actionBtn, marginBottom: 10,
-            borderColor: C.borderGlow, color: C.primary, fontSize: 10,
+            borderColor: C.borderGlow, color: C.primary, fontSize: 11,
             backgroundColor: 'rgba(0,229,255,0.06)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
           }}
         >
-          ↻ {t('popup.scanAgain')}
+          <IconRefresh size={13} /> {t('popup.scanAgain')}
         </button>
 
         {/* Media list */}
         <div style={{ flex: 1, overflowY: 'auto', maxHeight: 260 }}>
           {media.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '32px 0', color: C.textMuted, fontSize: 12 }}>
-              <div style={{ fontSize: 28, marginBottom: 8 }}>🎯</div>
+              <IconSearchMedia />
               <div>{t('popup.noMedia')}</div>
-              <div style={{ fontSize: 10, marginTop: 4, color: C.textMuted }}>
+              <div style={{ fontSize: 11, marginTop: 4, color: C.textMuted }}>
                 {t('popup.noMediaHint')}
               </div>
             </div>
@@ -222,38 +257,41 @@ export default function Popup() {
               transition: 'opacity 0.2s',
             }}>
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                <div style={{ fontSize: 18, flexShrink: 0, marginTop: 1 }}>{typeIcon(item.type)}</div>
+                <MediaTypeIcon type={item.type} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{
-                    fontSize: 11, fontWeight: 600, color: C.text,
+                    fontSize: 12, fontWeight: 600, color: C.text,
                     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                   }}>
                     {item.filename || item.url.split('/').pop()?.split('?')[0] || t('popup.fallbackName')}
                   </div>
-                  <div style={{ fontSize: 9, color: C.textMuted, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <div style={{ fontSize: 10, color: C.textMuted, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {item.type.toUpperCase()}{item.mimeType ? ` · ${item.mimeType}` : ''}{item.size?.width ? ` · ${item.size.width}x${item.size.height}` : ''}
                   </div>
-                  <div style={{ fontSize: 9, color: C.textMuted, marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <div style={{ fontSize: 10, color: C.textMuted, marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {item.url.length > 60 ? item.url.slice(0, 58) + '…' : item.url}
                   </div>
                 </div>
                 <button
+                  type="button"
+                  className="vx-btn"
                   onClick={() => handleDownloadMedia(i, item)}
                   disabled={downloading.has(i)}
                   style={{
                     flexShrink: 0,
                     borderRadius: 8, border: 'none', cursor: 'pointer',
                     fontWeight: 700, fontSize: 11,
-                    padding: '6px 12px',
+                    padding: '7px 12px',
                     background: downloading.has(i)
                       ? 'rgba(0,255,136,0.15)'
-                      : `linear-gradient(135deg, ${C.primary} 0%, ${C.purple} 100%)`,
+                      : C.primary,
                     color: downloading.has(i) ? C.green : C.bg,
                     transition: 'all 0.15s',
                     fontFamily: 'inherit',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
                   }}
                 >
-                  {downloading.has(i) ? '✓' : t('common.download')}
+                  {downloading.has(i) ? <IconCheck /> : t('common.download')}
                 </button>
               </div>
             </div>
@@ -271,14 +309,14 @@ export default function Popup() {
 
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
-          <button onClick={() => setView('main')} style={S.backBtn} title={t('common.back')}>
+          <button type="button" onClick={() => setView('main')} style={S.backBtn} className="vx-btn" title={t('common.back')} aria-label={t('common.back')}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="M19 12H5M12 5l-7 7 7 7"/>
             </svg>
           </button>
           <div>
             <div style={{ color: C.text, fontSize: 14, fontWeight: 700, letterSpacing: -0.2 }}>{t('popup.blockedSites')}</div>
-            <div style={{ color: C.textMuted, fontSize: 10, marginTop: 1 }}>{t('popup.blockedSitesDesc')}</div>
+            <div style={{ color: C.textMuted, fontSize: 11, marginTop: 1 }}>{t('popup.blockedSitesDesc')}</div>
           </div>
         </div>
 
@@ -286,16 +324,20 @@ export default function Popup() {
         <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
           <input
             style={S.input}
+            aria-label={t('popup.domainPlaceholder')}
             placeholder={t('popup.domainPlaceholder')}
             value={blockedInput}
             onChange={e => setBlockedInput(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') addBlocked(); }}
           />
           <button
+            type="button"
             style={S.addBtn}
+            className="vx-btn"
             onClick={addBlocked}
             title={t('common.add')}
-          >+</button>
+            aria-label={t('common.add')}
+          ><IconPlus /></button>
         </div>
 
         {/* List */}
@@ -308,10 +350,13 @@ export default function Popup() {
             <div key={d} style={{ ...S.domainItem, animation: `fadeUp 0.2s ease-out ${i * 0.03}s both` }}>
               <span style={{ fontSize: 12, fontFamily: "'JetBrains Mono', 'Courier New', monospace", color: C.textSecondary }}>{d}</span>
               <button
+                type="button"
                 onClick={() => removeBlocked(d)}
                 style={S.removeBtn}
+                className="vx-btn"
                 title={t('common.delete')}
-              >×</button>
+                aria-label={`${t('common.delete')} ${d}`}
+              ><IconX size={14} /></button>
             </div>
           ))}
         </div>
@@ -349,15 +394,21 @@ export default function Popup() {
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <button
+            type="button"
+            className="vx-btn"
             onClick={() => setLang(lang === 'es' ? 'en' : 'es')}
             title={t('popup.language')}
+            aria-label={t('popup.language')}
             style={S.headerBtn}
           >
             {lang.toUpperCase()}
           </button>
           <button
+            type="button"
+            className="vx-btn"
             onClick={() => browser.runtime.openOptionsPage()}
             title={t('popup.settings')}
+            aria-label={t('popup.settings')}
             style={S.headerBtn}
           >
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -375,7 +426,9 @@ export default function Popup() {
       </div>
 
       {/* Global Capture Toggle */}
-      <div
+      <button
+        type="button"
+        className="vx-toggle"
         onClick={() => updateConfig({ enabled: !config.enabled })}
         style={{
           ...S.toggleCard,
@@ -385,47 +438,49 @@ export default function Popup() {
             : C.card,
           animation: 'fadeUp 0.25s ease-out',
         }}
-        role="button"
-        tabIndex={0}
-        onKeyDown={e => e.key === 'Enter' && updateConfig({ enabled: !config.enabled })}
+        role="switch"
+        aria-checked={config.enabled}
+        aria-label={t('popup.globalCapture')}
       >
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>{t('popup.globalCapture')}</div>
-          <div style={{ fontSize: 10, color: C.textMuted, marginTop: 2 }}>
+          <div style={{ fontSize: 11, color: C.textMuted, marginTop: 2 }}>
             {config.enabled ? t('popup.globalCaptureActive') : t('popup.globalCaptureInactive')}
           </div>
         </div>
         <Toggle active={config.enabled} color={C.primary} />
-      </div>
+      </button>
 
       {/* Pause toggle */}
-      <div
+      <button
+        type="button"
+        className="vx-toggle"
         onClick={() => updateConfig({ globalPause: !config.globalPause })}
         style={{
           ...S.toggleCard,
-          borderColor: config.globalPause ? 'rgba(255,71,87,0.3)' : C.border,
-          background: config.globalPause ? 'rgba(255,71,87,0.06)' : C.card,
+          borderColor: config.globalPause ? 'rgba(255,51,75,0.3)' : C.border,
+          background: config.globalPause ? 'rgba(255,51,75,0.06)' : C.card,
           animation: 'fadeUp 0.28s ease-out',
         }}
-        role="button"
-        tabIndex={0}
-        onKeyDown={e => e.key === 'Enter' && updateConfig({ globalPause: !config.globalPause })}
+        role="switch"
+        aria-checked={config.globalPause}
+        aria-label={t('popup.pauseActive')}
       >
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 12, fontWeight: 600, color: config.globalPause ? C.danger : C.text }}>
             {config.globalPause ? t('popup.pauseActive') : t('popup.captureInProgress')}
           </div>
-          <div style={{ fontSize: 10, color: C.textMuted, marginTop: 1 }}>
+          <div style={{ fontSize: 11, color: C.textMuted, marginTop: 1 }}>
             {config.globalPause ? t('popup.pauseActiveDesc') : t('popup.pauseInactiveDesc')}
           </div>
         </div>
         <Toggle active={config.globalPause} color={C.danger} />
-      </div>
+      </button>
 
       {/* Current site section */}
       {domain && (
         <div style={{ marginBottom: 12, animation: 'fadeUp 0.32s ease-out' }}>
-          <div style={{ fontSize: 9, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 6, paddingLeft: 2 }}>
+          <div style={{ fontSize: 10, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase', letterSpacing: 1.2, marginBottom: 6, paddingLeft: 2 }}>
             {t('popup.currentSite')}
           </div>
           <div style={{ ...S.card, padding: '12px 14px' }}>
@@ -452,8 +507,8 @@ export default function Popup() {
               onClick={toggleSiteBlock}
               style={{
                 ...S.actionBtn,
-                borderColor: isDomainBlocked ? C.borderGlow : 'rgba(255,71,87,0.3)',
-                backgroundColor: isDomainBlocked ? 'rgba(0,229,255,0.08)' : 'rgba(255,71,87,0.08)',
+                borderColor: isDomainBlocked ? C.borderGlow : 'rgba(255,51,75,0.3)',
+                backgroundColor: isDomainBlocked ? 'rgba(0,229,255,0.08)' : 'rgba(255,51,75,0.08)',
                 color: isDomainBlocked ? C.primary : C.danger,
               }}
             >
@@ -468,10 +523,9 @@ export default function Popup() {
       {/* Footer */}
       <footer style={{ borderTop: `1px solid ${C.border}`, paddingTop: 10, display: 'flex', gap: 6 }}>
         <button
+          type="button"
           onClick={() => setView('media')}
-          style={S.footerBtn}
-          onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'rgba(0,229,255,0.04)'; e.currentTarget.style.color = C.primary; }}
-          onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent'; e.currentTarget.style.color = C.textSecondary; }}
+          className="vx-footer-btn vx-footer-btn-primary"
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ marginRight: 5 }}>
             <polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
@@ -479,10 +533,9 @@ export default function Popup() {
           {t('popup.mediaTab', { count: media.length })}
         </button>
         <button
+          type="button"
           onClick={() => setView('blocked')}
-          style={S.footerBtn}
-          onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.04)'; e.currentTarget.style.color = C.text; }}
-          onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent'; e.currentTarget.style.color = C.textSecondary; }}
+          className="vx-footer-btn"
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ marginRight: 5 }}>
             <circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>
@@ -511,7 +564,7 @@ function StatusChip({ enabled, paused, t }: { enabled: boolean; paused: boolean;
         boxShadow: enabled && !paused ? `0 0 6px ${color}` : 'none',
         transition: 'all 0.3s',
       }} />
-      <span style={{ fontSize: 9, fontWeight: 700, color, letterSpacing: 1 }}>{label}</span>
+      <span style={{ fontSize: 10, fontWeight: 700, color, letterSpacing: 0.8 }}>{label}</span>
     </div>
   );
 }
@@ -526,7 +579,7 @@ function StatCard({ value, label, accent }: { value: number; label: string; acce
         {value}
       </div>
       <div style={{
-        fontSize: 9, fontWeight: 700, color: C.textMuted, marginTop: 2,
+        fontSize: 10, fontWeight: 700, color: C.textMuted, marginTop: 2,
         textTransform: 'uppercase', letterSpacing: 1,
       }}>{label}</div>
     </div>
@@ -620,9 +673,10 @@ const S: Record<string, React.CSSProperties> = {
   },
   addBtn: {
     borderRadius: 10, border: 'none', cursor: 'pointer',
-    fontWeight: 700, fontSize: 16, padding: '0 14px',
-    background: `linear-gradient(135deg, ${C.primary} 0%, ${C.purple} 100%)`,
+    fontWeight: 700, fontSize: 16, padding: '0 12px',
+    background: C.primary,
     color: C.bg, transition: 'all 0.15s',
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
   },
   backBtn: {
     background: 'none', border: `1px solid rgba(255,255,255,0.08)`, borderRadius: 10,
@@ -648,24 +702,17 @@ const S: Record<string, React.CSSProperties> = {
     transition: 'opacity 0.15s', borderRadius: 6,
   },
   blockedBadge: {
-    fontSize: 8, fontWeight: 700, color: C.danger,
-    backgroundColor: 'rgba(255,71,87,0.12)',
-    border: '1px solid rgba(255,71,87,0.25)',
+    fontSize: 9, fontWeight: 700, color: C.danger,
+    backgroundColor: 'rgba(255,51,75,0.12)',
+    border: '1px solid rgba(255,51,75,0.25)',
     padding: '2px 7px', borderRadius: 20, letterSpacing: 0.5,
     flexShrink: 0,
   },
-  footerBtn: {
-    background: 'transparent', border: 'none', cursor: 'pointer',
-    color: C.textSecondary, fontSize: 11, display: 'flex',
-    alignItems: 'center', justifyContent: 'center',
-    borderRadius: 8, padding: '8px 0', transition: 'all 0.15s',
-    fontFamily: 'inherit', fontWeight: 500, flex: 1,
-  },
   headerBtn: {
     background: 'transparent', border: `1px solid ${C.border}`, borderRadius: 8,
-    color: C.textSecondary, cursor: 'pointer', width: 26, height: 26,
+    color: C.textSecondary, cursor: 'pointer', width: 28, height: 28,
     display: 'flex', alignItems: 'center', justifyContent: 'center',
-    fontSize: 9, fontWeight: 700, letterSpacing: 0.5, fontFamily: 'inherit',
+    fontSize: 10, fontWeight: 700, letterSpacing: 0.5, fontFamily: 'inherit',
     padding: 0, transition: 'all 0.15s', flexShrink: 0,
   },
 };
@@ -674,9 +721,44 @@ const animStyles = `
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 * { box-sizing: border-box; }
+button { font-family: inherit; }
 ::-webkit-scrollbar { width: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 4px; }
 ::-webkit-scrollbar-thumb:hover { background: ${C.primary}; }
 input:focus { border-color: ${C.primary} !important; box-shadow: 0 0 0 2px rgba(0,229,255,0.15); }
+input:focus-visible, .vx-btn:focus-visible, .vx-toggle:focus-visible {
+  outline: 2px solid ${C.primary};
+  outline-offset: 2px;
+}
+.vx-btn { transition: transform 0.15s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, opacity 0.18s ease; }
+.vx-btn:hover { border-color: rgba(0,229,255,0.3); color: ${C.text}; }
+.vx-btn:active { transform: scale(0.96); }
+.vx-btn:disabled { opacity: 0.6; cursor: default; }
+.vx-toggle {
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  color: inherit;
+}
+.vx-toggle:hover { border-color: rgba(0,229,255,0.28) !important; transform: translateY(-1px); }
+.vx-toggle:active { transform: scale(0.995); }
+.vx-footer-btn {
+  background: transparent; border: 0; cursor: pointer;
+  color: ${C.textSecondary}; font-size: 11px; display: flex;
+  align-items: center; justify-content: center;
+  border-radius: 8px; padding: 9px 0; transition: background-color 0.18s ease, color 0.18s ease;
+  font-family: inherit; font-weight: 500; flex: 1;
+}
+.vx-footer-btn:hover { background: rgba(255,255,255,0.05); color: ${C.text}; }
+.vx-footer-btn-primary:hover { background: rgba(0,229,255,0.06); color: ${C.primary}; }
+.vx-footer-btn:focus-visible { outline: 2px solid ${C.primary}; outline-offset: 2px; }
+.vx-card-enter { animation: fadeUp 0.2s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
 `;

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { motion } from 'motion/react'
 import {
   X, Copy, Check, HardDrive, Clock, Zap, Layers, File,
   Globe, AlertCircle, ArrowDown
@@ -170,19 +171,29 @@ export function DownloadDetailPanel({ fileId, onClose }: DownloadDetailPanelProp
   return (
     <>
       {/* Backdrop */}
-      <div
-        className="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm animate-fade-in"
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.2 }}
+        className="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm"
         onClick={onClose}
       />
 
       {/* Panel */}
-      <div
+      <motion.div
+        role="dialog"
+        aria-modal="true"
+        aria-label={detail?.filename || t('detail.loading')}
+        initial={{ x: '100%', opacity: 0.6 }}
+        animate={{ x: 0, opacity: 1 }}
+        exit={{ x: '100%', opacity: 0.6 }}
+        transition={{ type: 'spring', stiffness: 360, damping: 34, mass: 0.9 }}
         className="fixed right-0 top-0 bottom-0 z-50 w-[420px] max-w-[90vw] flex flex-col overflow-hidden"
         style={{
           background: 'var(--gradient-panel)',
           borderLeft: '1px solid rgba(255, 255, 255, 0.06)',
           boxShadow: '-16px 0 48px rgba(0, 0, 0, 0.7)',
-          animation: 'slide-in-right 0.3s cubic-bezier(0.16, 1, 0.3, 1)',
         }}
       >
 
@@ -222,8 +233,10 @@ export function DownloadDetailPanel({ fileId, onClose }: DownloadDetailPanelProp
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 rounded-xl hover:bg-white/[0.05] text-muted-foreground hover:text-white transition-all"
+            aria-label={t('downloadDialog.cancel')}
+            className="p-2 rounded-xl hover:bg-white/[0.05] text-muted-foreground hover:text-white transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <X className="h-4 w-4" />
           </button>
@@ -251,8 +264,8 @@ export function DownloadDetailPanel({ fileId, onClose }: DownloadDetailPanelProp
                     </span>
                   </div>
                   <div className="relative h-2 bg-white/[0.04] rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-500 ${
+                    <motion.div
+                      className={`h-full w-full origin-left rounded-full ${
                         isActive
                           ? 'progress-active'
                           : isCompleted
@@ -261,7 +274,9 @@ export function DownloadDetailPanel({ fileId, onClose }: DownloadDetailPanelProp
                               ? 'bg-red-500/60'
                               : 'bg-primary/40'
                       }`}
-                      style={{ width: `${Math.min(detail.progress || 0, 100)}%` }}
+                      initial={false}
+                      animate={{ scaleX: Math.min(Math.max(detail.progress || 0, 0), 100) / 100 }}
+                      transition={{ duration: 0.35, ease: 'easeOut' }}
                     />
                   </div>
                 </div>
@@ -316,15 +331,17 @@ export function DownloadDetailPanel({ fileId, onClose }: DownloadDetailPanelProp
                             {chunk.index}
                           </span>
                           <div className="flex-1 h-1.5 bg-white/[0.04] rounded-full overflow-hidden">
-                            <div
-                              className={`h-full rounded-full transition-all duration-500 ${
+                            <motion.div
+                              className={`h-full w-full origin-left rounded-full ${
                                 chunk.completed
                                   ? 'bg-icon-green'
                                   : chunkProgress > 0
                                     ? 'bg-primary/60'
                                     : 'bg-white/[0.06]'
                               }`}
-                              style={{ width: `${Math.min(chunkProgress, 100)}%` }}
+                              initial={false}
+                              animate={{ scaleX: Math.min(Math.max(chunkProgress, 0), 100) / 100 }}
+                              transition={{ duration: 0.3, ease: 'easeOut' }}
                             />
                           </div>
                           <span className={`text-[10px] w-9 text-right shrink-0 font-mono tabular-nums ${
@@ -347,10 +364,12 @@ export function DownloadDetailPanel({ fileId, onClose }: DownloadDetailPanelProp
                   <span className="w-1 h-1 rounded-full bg-primary" />
                   {t('detail.url')}
                 </h3>
-                <div
-                  className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-background border border-white/[0.04] cursor-pointer hover:border-white/[0.08] hover:bg-card transition-all group"
+                <button
+                  type="button"
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-background border border-white/[0.04] cursor-pointer hover:border-white/[0.08] hover:bg-card transition-all group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   onClick={handleCopyUrl}
                   title={t('detail.clickToCopy')}
+                  aria-label={copied ? t('detail.copied') : t('detail.clickToCopy')}
                 >
                   {copied ? (
                     <Check className="h-3.5 w-3.5 text-icon-green shrink-0" />
@@ -362,7 +381,7 @@ export function DownloadDetailPanel({ fileId, onClose }: DownloadDetailPanelProp
                   }`}>
                     {copied ? t('detail.copied') : detail.url}
                   </span>
-                </div>
+                </button>
               </section>
 
               {/* Metadata Card */}
@@ -419,14 +438,7 @@ export function DownloadDetailPanel({ fileId, onClose }: DownloadDetailPanelProp
             </div>
           )}
         </div>
-      </div>
-
-      <style>{`
-        @keyframes slide-in-right {
-          from { transform: translateX(100%); opacity: 0.6; }
-          to { transform: translateX(0); opacity: 1; }
-        }
-      `}</style>
+      </motion.div>
     </>
   )
 }

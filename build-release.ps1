@@ -33,18 +33,18 @@ $tag = "v$version"
 # ---- 1. Chrome Extension ----
 if (-not $SkipExtensions) {
     Write-Step "Building Chrome Extension"
-    Set-Location (Join-Path $repoRoot "extension-v2")
+    Set-Location (Join-Path $repoRoot "extension")
     npm run build
-    Compress-Archive -Path (Join-Path $repoRoot "extension-v2\dist_chrome\*") -DestinationPath (Join-Path $releaseDir "chrome-extension.zip") -Force
+    Compress-Archive -Path (Join-Path $repoRoot "extension\dist_chrome\*") -DestinationPath (Join-Path $releaseDir "chrome-extension.zip") -Force
     Write-OK "Chrome extension packaged"
 }
 
 # ---- 2. Firefox Extension ----
 if (-not $SkipExtensions) {
     Write-Step "Building Firefox Extension"
-    Set-Location (Join-Path $repoRoot "extension-v2")
+    Set-Location (Join-Path $repoRoot "extension")
     npm run build:firefox
-    Compress-Archive -Path (Join-Path $repoRoot "extension-v2\dist_firefox\*") -DestinationPath (Join-Path $releaseDir "firefox-extension.zip") -Force
+    Compress-Archive -Path (Join-Path $repoRoot "extension\dist_firefox\*") -DestinationPath (Join-Path $releaseDir "firefox-extension.zip") -Force
     Write-OK "Firefox extension packaged"
 }
 

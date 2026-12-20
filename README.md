@@ -115,10 +115,10 @@ npx tauri build --no-bundle
 
 Outputs: `app/src-tauri/target/release/velox-downloader(.exe)` and `installer/src-tauri/target/release/velox-installer(.exe)`.
 
-### Browser Extensions (`extension-v2/`)
+### Browser Extensions (`extension/`)
 
 ```bash
-cd extension-v2
+cd extension
 npm install
 npm run build          # Chrome -> dist_chrome/
 npm run build:firefox  # Firefox -> dist_firefox/
@@ -132,9 +132,11 @@ powershell -ExecutionPolicy Bypass -File build-release.ps1
 
 ### Publishing a Release (CI)
 
-Push a tag matching the version (for example `v0.2.0`, or `v0.2.0-rc.1` for a pre-release). `.github/workflows/release.yml`:
+Before tagging, bump every manifest in one command: `node scripts/set-version.mjs 0.3.2`.
 
-1. Verifies the tag matches `app` and `installer` versions (`scripts/check-version.mjs`).
+Push a tag matching the version (for example `v0.3.1`, or `v0.3.1-rc.1` for a pre-release). `.github/workflows/release.yml`:
+
+1. Verifies the tag matches `app`, `installer` and `extension` versions (`scripts/check-version.mjs`).
 2. Builds the installer first, then the app, on Windows and Ubuntu 22.04 (`tauri build --no-bundle`).
 3. Packages `velox-downloader-<version>-<platform>.tar.zst` and the standalone setup binaries (`scripts/package.mjs`).
 4. Builds extension zips, generates `manifest.json` (`scripts/make-manifest.mjs`), and signs it with `tauri signer sign`.
@@ -192,7 +194,7 @@ The app registers the native messaging host on **every startup** (idempotent, so
 - **Windows:** `%APPDATA%\velox-downloader\com.velox.downloader-host.json` plus registry keys under `HKCU\Software\{Google\Chrome, Mozilla, Microsoft\Edge}\NativeMessagingHosts\com.velox.downloader`.
 - **Linux:** `com.velox.downloader.json` (file name matches the manifest `name` field, as Linux requires) in the native messaging folders for Chrome, Chromium, Edge, Brave, and Firefox.
 
-**Do not ship** `extension-v2/native-messaging-host.json` — it contains a hardcoded development path.
+**Do not ship** `extension/native-messaging-host.json` — it contains a hardcoded development path.
 
 ---
 
@@ -225,7 +227,7 @@ Velox V2/
 │       ├── process.rs              # Find/kill processes inside install folder
 │       ├── native_host.rs          # Native messaging registration
 │       └── integration/            # Windows registry/.lnk, Linux .desktop/icons
-└── extension-v2/                   # Chrome & Firefox MV3 extension
+└── extension/                   # Chrome & Firefox MV3 extension
     ├── src/pages/background/       # Service worker
     ├── src/pages/popup/            # Popup UI
     ├── src/pages/options/          # Options page
@@ -246,7 +248,17 @@ Velox V2/
 
 ## License
 
-MIT License. See the `LICENSE` file for details.
+Velox Downloader is licensed under the [GNU Affero General Public License v3.0](https://www.gnu.org/licenses/agpl-3.0.html).
+
+Copyright (c) 2026 esponjosin.
+
+You may use, modify, and distribute the software, provided that:
+
+- Derivative works are distributed under the same license.
+- The complete corresponding source code is made available to anyone who receives the software, including users interacting with it over a network.
+- Copyright and license notices are preserved.
+
+Commercial use is allowed, but the AGPL does not permit turning the code into a proprietary product. See the `LICENSE` file for the full terms.
 
 ---
 

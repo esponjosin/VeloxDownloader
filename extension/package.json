@@ -1,8 +1,8 @@
 {
-  "name": "vite-web-extension",
-  "version": "0.2.0",
-  "description": "A simple chrome & firefox extension template with Vite, React, TypeScript and Tailwind CSS.",
-  "license": "MIT",
+  "name": "velox-extension",
+  "version": "0.3.1",
+  "description": "Velox Downloader browser extension",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "https://github.com/JohnBra/vite-web-extension.git"

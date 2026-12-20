@@ -3,7 +3,7 @@
 
 use reqwest::Client;
 use reqwest::header::{
-    ACCEPT, ACCEPT_LANGUAGE, CONNECTION, CONTENT_LENGTH,
+    ACCEPT, ACCEPT_LANGUAGE, CONNECTION, CONTENT_DISPOSITION, CONTENT_LENGTH,
     CONTENT_RANGE, CONTENT_TYPE, ETAG, LAST_MODIFIED, RANGE, REFERER, SERVER,
     SET_COOKIE, USER_AGENT,
 };
@@ -22,6 +22,8 @@ pub struct ProbeResult {
     pub accepts_ranges: bool,
     /// Response Content-Type header value
     pub content_type: String,
+    /// Response Content-Disposition header value (may contain the real filename)
+    pub content_disposition: Option<String>,
     /// Response body is text/html (likely a web page, not a file)
     pub is_html: bool,
     /// Heuristic match: Cloudflare challenge / captcha / anti-bot page
@@ -48,6 +50,7 @@ impl Default for ProbeResult {
             size: 0,
             accepts_ranges: false,
             content_type: String::new(),
+            content_disposition: None,
             is_html: false,
             is_anti_bot: false,
             server: String::new(),
@@ -159,6 +162,7 @@ pub async fn probe_url_with_client(
     // Phase 4: Filename extraction
     result.filename = extract_filename(
         result.content_type.as_str(),
+        result.content_disposition.as_deref(),
         &result.url,
     );
 
@@ -203,6 +207,9 @@ fn extract_response_headers(resp: &reqwest::Response, result: &mut ProbeResult) 
 
     if let Some(v) = headers.get(CONTENT_TYPE).and_then(|v| v.to_str().ok()) {
         result.content_type = v.to_string();
+    }
+    if let Some(v) = headers.get(CONTENT_DISPOSITION).and_then(|v| v.to_str().ok()) {
+        result.content_disposition = Some(v.to_string());
     }
     if let Some(v) = headers.get(SERVER).and_then(|v| v.to_str().ok()) {
         result.server = v.to_string();
@@ -303,8 +310,31 @@ fn server_handles_compression(server: &str) -> bool {
         || s.contains("nginx") || s.contains("apache") || s.contains("caddy")
 }
 
-fn extract_filename(content_type: &str, url: &str) -> Option<String> {
-    // Try URL path first
+/// Extract the best filename for a download.
+///
+/// Priority:
+/// 1. `Content-Disposition` header (`filename=` or `filename*=`, RFC 5987) —
+///    this is the real filename the server wants to send (e.g. GitHub release
+///    assets redirect to a signed URL whose path is a UUID but whose
+///    Content-Disposition carries the original file name).
+/// 2. URL path last segment (must contain a dot to look like a real filename).
+/// 3. Fallback: extension guessed from Content-Type.
+fn extract_filename(
+    content_type: &str,
+    content_disposition: Option<&str>,
+    url: &str,
+) -> Option<String> {
+    // 1. Content-Disposition header — most reliable source of the true filename.
+    if let Some(cd) = content_disposition {
+        if let Some(name) = parse_content_disposition_filename(cd) {
+            let trimmed = name.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+        }
+    }
+
+    // 2. URL path first
     let path_name = url
         .split('?').next()
         .and_then(|u| u.split('/').last())
@@ -339,5 +369,155 @@ fn extract_filename(content_type: &str, url: &str) -> Option<String> {
     }
 }
 
+/// Parse a filename from a `Content-Disposition` header value.
+///
+/// Handles both `filename="..."` / `filename=...` and the RFC 5987
+/// `filename*=UTF-8''encoded-value` form.
+fn parse_content_disposition_filename(cd: &str) -> Option<String> {
+    // RFC 5987 extended filename takes precedence
+    if let Some(cap) = cd
+        .split(';')
+        .find_map(|part| {
+            let part = part.trim();
+            if part.to_lowercase().starts_with("filename*=") {
+                let value = part["filename*=".len()..].trim();
+                // value looks like: UTF-8''%76%65%6C%6F%78... or UTF-8''name.tar.zst
+                let mut chars = value.splitn(2, "''");
+                let _charset = chars.next().unwrap_or("");
+                let encoded = chars.next().unwrap_or(value);
+                return Some(url_decode(encoded));
+            }
+            None
+        })
+    {
+        return Some(cap);
+    }
+
+    // Regular filename= (possibly quoted)
+    for part in cd.split(';') {
+        let part = part.trim();
+        let lower = part.to_lowercase();
+        if lower.starts_with("filename=") {
+            let mut value = part["filename=".len()..].trim();
+            // Strip surrounding quotes
+            if value.starts_with('"') && value.ends_with('"') && value.len() >= 2 {
+                value = &value[1..value.len() - 1];
+            }
+            if !value.is_empty() {
+                return Some(value.to_string());
+            }
+        }
+    }
+
+    None
+}
+
+/// Percent-decode a RFC 5987 / URL-encoded string.
+fn url_decode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let bytes = s.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = &bytes[i + 1..i + 3];
+            if let Ok(b) = u8::from_str_radix(std::str::from_utf8(hex).unwrap_or("00"), 16) {
+                out.push(b as char);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i] as char);
+        i += 1;
+    }
+    out
+}
+
 /// Default realistic User-Agent string.
 const DEFAULT_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_content_disposition_quoted_filename() {
+        let cd = r#"attachment; filename="velox-downloader-0.3.0-windows-x64.tar.zst""#;
+        assert_eq!(
+            parse_content_disposition_filename(cd),
+            Some("velox-downloader-0.3.0-windows-x64.tar.zst".to_string())
+        );
+    }
+
+    #[test]
+    fn test_parse_content_disposition_unquoted_filename() {
+        let cd = "attachment; filename=file.txt";
+        assert_eq!(
+            parse_content_disposition_filename(cd),
+            Some("file.txt".to_string())
+        );
+    }
+
+    #[test]
+    fn test_parse_content_disposition_rfc5987() {
+        let cd = r#"attachment; filename*=UTF-8''velox-downloader-0.3.0-windows-x64.tar.zst"#;
+        assert_eq!(
+            parse_content_disposition_filename(cd),
+            Some("velox-downloader-0.3.0-windows-x64.tar.zst".to_string())
+        );
+    }
+
+    #[test]
+    fn test_parse_content_disposition_rfc5987_encoded() {
+        // %20 = space
+        let cd = r#"attachment; filename*=UTF-8''My%20File%20Name.pdf"#;
+        assert_eq!(
+            parse_content_disposition_filename(cd),
+            Some("My File Name.pdf".to_string())
+        );
+    }
+
+    #[test]
+    fn test_parse_content_disposition_no_filename() {
+        let cd = "inline";
+        assert_eq!(parse_content_disposition_filename(cd), None);
+    }
+
+    #[test]
+    fn test_parse_content_disposition_empty_filename() {
+        let cd = r#"attachment; filename="""#;
+        assert_eq!(parse_content_disposition_filename(cd), None);
+    }
+
+    #[test]
+    fn test_extract_filename_prefers_content_disposition() {
+        let url = "https://release-assets.githubusercontent.com/1502493208/5c5522a3-7a4e-4568-a629-410983e62781?sp=r&sv=2018-11-09";
+        let cd = r#"attachment; filename="velox-downloader-0.3.0-windows-x64.tar.zst""#;
+        let result = extract_filename("application/octet-stream", Some(cd), url);
+        assert_eq!(
+            result,
+            Some("velox-downloader-0.3.0-windows-x64.tar.zst".to_string())
+        );
+    }
+
+    #[test]
+    fn test_extract_filename_falls_back_to_url_path() {
+        let url = "https://example.com/files/report.pdf";
+        let result = extract_filename("application/pdf", None, url);
+        assert_eq!(result, Some("report.pdf".to_string()));
+    }
+
+    #[test]
+    fn test_extract_filename_uuid_url_no_dot_uses_content_type() {
+        let url = "https://example.com/download/5c5522a3-7a4e-4568-a629-410983e62781";
+        let result = extract_filename("application/octet-stream", None, url);
+        // URL path has no dot → content-type fallback → download.exe
+        assert_eq!(result, Some("download.exe".to_string()));
+    }
+
+    #[test]
+    fn test_url_decode_percent_encoded() {
+        assert_eq!(url_decode("Hello%20World"), "Hello World");
+        assert_eq!(url_decode("%76%65%6C%6F%78"), "velox");
+        assert_eq!(url_decode("plain"), "plain");
+    }
+}

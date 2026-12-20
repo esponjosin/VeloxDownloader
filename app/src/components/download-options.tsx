@@ -143,6 +143,7 @@ export function DownloadOptions({
                   onClick={handleSelectFolder}
                   className="h-12 px-3 bg-secondary/50 border-border/50 hover:bg-muted flex-shrink-0 rounded-lg"
                   title={t('downloadOptions.selectFolder')}
+                  aria-label={t('downloadOptions.selectFolder')}
                 >
                   <FolderOpen className="h-4 w-4 text-muted-foreground" />
                 </Button>

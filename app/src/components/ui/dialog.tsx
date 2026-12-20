@@ -1,5 +1,6 @@
 import * as React from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
+import { motion } from "motion/react"
 import { X } from "lucide-react"
 import { cn } from "./button"
 
@@ -15,7 +16,7 @@ const DialogOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-50 bg-black/80  data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+      "fixed inset-0 z-50 bg-black/80 dialog-overlay-enter",
       className
     )}
     {...props}
@@ -26,23 +27,26 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
+>(({ className, children, style, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay className="backdrop-blur-sm bg-black/85" />
-    <DialogPrimitive.Content
-      ref={ref}
-      className={cn(
-        "fixed inset-0 z-50 w-full max-w-lg m-auto h-fit border border-white/[0.05] bg-card p-6 shadow-2xl shadow-black/50 rounded-2xl max-h-[90vh] overflow-y-auto dialog-enter",
-        className
-      )}
-      style={{ maxHeight: '90vh' }}
-      {...props}
-    >
-      {children}
-      <DialogPrimitive.Close className="absolute right-4 top-4 rounded-xl opacity-50 transition-opacity hover:opacity-100 focus:outline-none disabled:pointer-events-none p-1.5 hover:bg-white/[0.05] text-muted-foreground hover:text-white">
-        <X className="h-4 w-4" />
-        <span className="sr-only">Close</span>
-      </DialogPrimitive.Close>
+    <DialogPrimitive.Content ref={ref} asChild {...props}>
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+        className={cn(
+          "fixed inset-0 z-50 w-full max-w-lg m-auto h-fit border border-white/[0.05] bg-card p-6 shadow-2xl shadow-black/50 rounded-2xl max-h-[90vh] overflow-y-auto",
+          className
+        )}
+        style={{ maxHeight: '90vh', ...style }}
+      >
+        {children}
+        <DialogPrimitive.Close className="absolute right-4 top-4 rounded-xl opacity-60 transition-all hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none p-1.5 hover:bg-white/[0.05] text-muted-foreground hover:text-white">
+          <X className="h-4 w-4" />
+          <span className="sr-only">Close</span>
+        </DialogPrimitive.Close>
+      </motion.div>
     </DialogPrimitive.Content>
   </DialogPortal>
 ))

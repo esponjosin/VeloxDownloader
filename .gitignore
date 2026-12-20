@@ -47,12 +47,12 @@ secret.txt
 desktop.ini
 
 # === Extension ===
-extension-v2/node_modules/
-extension-v2/.vite/
-extension-v2/dist_chrome/
-extension-v2/dist_firefox/
-extension-v2/yarn.lock
-extension-v2/pnpm-lock.yaml
+extension/node_modules/
+extension/.vite/
+extension/dist_chrome/
+extension/dist_firefox/
+extension/yarn.lock
+extension/pnpm-lock.yaml
 
 # === App ===
 app/node_modules/

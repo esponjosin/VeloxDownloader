@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
+import { motion } from "motion/react"
 import { AlertTriangle, Link, RefreshCw, ExternalLink, X, Clipboard } from "lucide-react"
 
 interface LinkExpiredModalProps {
@@ -60,12 +61,23 @@ export function LinkExpiredModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 backdrop-blur-lg animate-fade-in"
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 backdrop-blur-lg"
       onClick={onDismiss}
     >
-      <div
-        className="relative w-[540px] max-w-[95vw] rounded-2xl border border-border/60 bg-card shadow-2xl shadow-black/50 overflow-hidden dialog-enter"
+      <motion.div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('linkExpired.title')}
+        initial={{ opacity: 0, scale: 0.96, y: 10 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.97, transition: { duration: 0.14 } }}
+        transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+        className="relative w-[540px] max-w-[95vw] rounded-2xl border border-border/60 bg-card shadow-2xl shadow-black/50 overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -83,8 +95,10 @@ export function LinkExpiredModal({
             </div>
           </div>
           <button
+            type="button"
             onClick={onDismiss}
-            className="text-muted-foreground hover:text-white hover:bg-muted/50 p-1.5 rounded-lg transition-colors shrink-0"
+            aria-label={t('downloadDialog.cancel')}
+            className="text-muted-foreground hover:text-white hover:bg-muted/50 p-1.5 rounded-lg transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <X className="h-4 w-4" />
           </button>
@@ -123,8 +137,9 @@ export function LinkExpiredModal({
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => onAutoRecover(taskId, referrer)}
-                className="mt-3 w-full flex items-center justify-center gap-2 py-2.5 rounded-lg bg-gradient-to-r from-primary to-icon-cyan hover:from-primary/90 hover:to-icon-cyan/90 text-white text-sm font-semibold transition-all hover:scale-[1.01] active:scale-[0.99] shadow-lg shadow-primary/20"
+                className="mt-3 w-full flex items-center justify-center gap-2 py-2.5 rounded-lg bg-gradient-to-r from-primary to-icon-cyan hover:from-primary/90 hover:to-icon-cyan/90 text-primary-foreground text-sm font-semibold transition-all hover:scale-[1.01] active:scale-[0.99] shadow-lg shadow-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card"
               >
                 <ExternalLink className="h-4 w-4" />
                 {t('linkExpired.openSourcePage')}
@@ -149,14 +164,16 @@ export function LinkExpiredModal({
                 <input
                   type="text"
                   value={newUrl}
+                  aria-label={t('linkExpired.manualUrl')}
                   onChange={(e) => { setNewUrl(e.target.value); setError("") }}
                   onKeyDown={(e) => { if (e.key === 'Enter') handleManual() }}
                   placeholder="https://..."
-                  className="w-full bg-background border border-border/50 text-white rounded-lg px-3 py-2 text-xs outline-none focus:border-primary transition-colors font-mono placeholder:text-muted-foreground/50 pr-20"
+                  className="w-full bg-background border border-border/50 text-white rounded-lg px-3 py-2 text-xs outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/40 transition-colors font-mono placeholder:text-muted-foreground/50 pr-20"
                 />
                 <button
+                  type="button"
                   onClick={handlePaste}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-medium text-muted-foreground hover:text-white hover:bg-muted/60 transition-colors"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-medium text-muted-foreground hover:text-white hover:bg-muted/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   <Clipboard className="h-3 w-3" />
                   {t('linkExpired.paste')}
@@ -165,16 +182,17 @@ export function LinkExpiredModal({
             </div>
 
             {error && (
-              <p className="text-[11px] text-red-400 flex items-center gap-1.5">
+              <p role="alert" className="text-[11px] text-destructive flex items-center gap-1.5">
                 <AlertTriangle className="h-3 w-3 shrink-0" />
                 {error}
               </p>
             )}
 
             <button
+              type="button"
               onClick={handleManual}
               disabled={resuming || !newUrl.trim()}
-              className="w-full py-2.5 rounded-lg border border-border/50 hover:border-primary/40 bg-background/50 hover:bg-primary/5 text-white text-sm font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              className="w-full py-2.5 rounded-lg border border-border/50 hover:border-primary/40 bg-background/50 hover:bg-primary/5 text-white text-sm font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               {resuming ? (
                 <>
@@ -194,13 +212,14 @@ export function LinkExpiredModal({
         {/* Footer */}
         <div className="relative z-10 px-6 pb-5">
           <button
+            type="button"
             onClick={onDismiss}
-            className="text-xs text-muted-foreground hover:text-white transition-colors"
+            className="text-xs text-muted-foreground hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md px-1 py-0.5"
           >
             {t('linkExpired.dismiss')}
           </button>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   )
 }

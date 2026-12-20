@@ -1,6 +1,7 @@
 "use client"
 
 import React, { useEffect, useRef, useCallback } from 'react'
+import { motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 import { Pause, Play, XCircle, Trash2, Copy, FolderOpen, Info } from 'lucide-react'
 import type { FileItem } from '../lib/file-types'
@@ -134,16 +135,22 @@ export function ContextMenu({
   ].filter(a => a.label !== '') // Remove empty spacer entries
 
   return (
-    <div
+    <motion.div
       ref={menuRef}
-      className="fixed z-[9999] min-w-[180px] py-1.5 rounded-xl overflow-hidden animate-scale-in"
+      role="menu"
+      aria-label={file.filename}
+      initial={{ opacity: 0, scale: 0.95, y: -4 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.97, transition: { duration: 0.1 } }}
+      transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
+      className="fixed z-[9999] min-w-[180px] py-1.5 rounded-xl overflow-hidden origin-top-left"
       style={{
         left: x,
         top: y,
         backdropFilter: 'blur(20px)',
-        background: 'linear-gradient(135deg, rgba(30, 32, 38, 0.92) 0%, rgba(22, 24, 28, 0.96) 100%)',
+        background: 'linear-gradient(135deg, rgba(15, 17, 22, 0.96) 0%, rgba(8, 9, 12, 0.98) 100%)',
         border: '1px solid rgba(255, 255, 255, 0.08)',
-        boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(41, 98, 255, 0.06)',
+        boxShadow: '0 12px 36px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 229, 255, 0.05)',
       }}
       onContextMenu={e => e.preventDefault()}
     >
@@ -159,14 +166,16 @@ export function ContextMenu({
         {actions.map((action, i) => (
           <React.Fragment key={i}>
             <button
-              className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-[13px] transition-all duration-100 ${action.variant === 'danger'
-                ? 'text-red-400 hover:bg-red-500/10 hover:text-red-300'
+              type="button"
+              role="menuitem"
+              className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-[13px] transition-all duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${action.variant === 'danger'
+                ? 'text-destructive hover:bg-destructive/10 hover:text-destructive/90'
                 : 'text-foreground/90 hover:bg-primary/10 hover:text-white'
                 } ${action.disabled ? 'opacity-40 pointer-events-none' : ''}`}
               onClick={action.onClick}
               disabled={action.disabled}
             >
-              <span className={action.variant === 'danger' ? 'text-red-400' : 'text-muted-foreground'}>
+              <span className={action.variant === 'danger' ? 'text-destructive' : 'text-muted-foreground'}>
                 {action.icon}
               </span>
               {action.label}
@@ -177,6 +186,6 @@ export function ContextMenu({
           </React.Fragment>
         ))}
       </div>
-    </div>
+    </motion.div>
   )
 }

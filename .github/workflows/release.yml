@@ -4,12 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to build (e.g. v0.2.0)'
+        description: 'Release tag to build (e.g. v0.3.1)'
         required: true
         type: string
-  push:
-    tags:
-      - 'v*'
 
 env:
   CARGO_TERM_COLOR: always
@@ -64,7 +61,7 @@ jobs:
           cache-dependency-path: |
             app/package-lock.json
             installer/package-lock.json
-            extension-v2/package-lock.json
+            extension/package-lock.json
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
@@ -115,7 +112,7 @@ jobs:
         with:
           node-version: '24'
           cache: 'npm'
-          cache-dependency-path: extension-v2/package-lock.json
+          cache-dependency-path: extension/package-lock.json
 
       - uses: actions/download-artifact@v4
         with:
@@ -124,11 +121,11 @@ jobs:
 
       - name: Build extensions
         run: |
-          npm --prefix extension-v2 ci
-          npm --prefix extension-v2 run build
-          npm --prefix extension-v2 run build:firefox
-          (cd extension-v2/dist_chrome && zip -qr ../../dist/chrome-extension.zip .)
-          (cd extension-v2/dist_firefox && zip -qr ../../dist/firefox-extension.zip .)
+          npm --prefix extension ci
+          npm --prefix extension run build
+          npm --prefix extension run build:firefox
+          (cd extension/dist_chrome && zip -qr ../../dist/chrome-extension.zip .)
+          (cd extension/dist_firefox && zip -qr ../../dist/firefox-extension.zip .)
 
       - name: Validate signing secrets
         env:

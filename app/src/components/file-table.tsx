@@ -3,8 +3,9 @@
 import { useTranslation } from 'react-i18next'
 import type React from "react"
 import { useState, useEffect, useMemo } from "react"
+import { AnimatePresence, motion } from "motion/react"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table"
-import { ArrowDown, ArrowUp, Clock, File, FileArchive, FileText, Image, Music, Video } from "lucide-react"
+import { ArrowDown, ArrowUp, Clock, File, FileArchive, FileText, FolderOpen, Image, Music, Video } from "lucide-react"
 import { Checkbox } from "./ui/checkbox"
 import type { FileItem } from "../lib/file-types"
 import { formatDate, formatRemaining, formatSize, formatSpeed } from "../lib/formatters"
@@ -183,11 +184,15 @@ export function FileTable({ files, selectedFiles, onToggleSelect, onSelectAll, o
                       position: "relative",
                       padding: "10px 12px",
                     }}
+                    aria-sort={sortColumn === column ? (sortDirection === "asc" ? "ascending" : "descending") : "none"}
                     className={`select-none transition-all duration-200 text-muted-foreground text-[10px] font-bold uppercase tracking-wider ${visible ? "" : "p-0"}`}
-                    onClick={() => visible ? handleSort(column as SortColumn) : toggleColumnVisibility(column)}
                   >
                     {visible ? (
-                      <div className="flex items-center gap-1 cursor-pointer hover:text-white transition-colors">
+                      <button
+                        type="button"
+                        onClick={() => handleSort(column as SortColumn)}
+                        className="flex items-center gap-1 cursor-pointer hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm bg-transparent border-0 p-0 uppercase tracking-wider font-bold text-[10px] text-muted-foreground hover:text-white"
+                      >
                         {getColumnLabel(column)}
                         {sortColumn === column && (
                           sortDirection === "asc" ? (
@@ -196,15 +201,20 @@ export function FileTable({ files, selectedFiles, onToggleSelect, onSelectAll, o
                             <ArrowDown className="h-3 w-3 text-primary" />
                           )
                         )}
-                      </div>
+                      </button>
                     ) : (
-                      <div className="h-full w-full flex items-center justify-center cursor-pointer">
+                      <button
+                        type="button"
+                        aria-label={getColumnLabel(column)}
+                        onClick={() => toggleColumnVisibility(column)}
+                        className="h-full w-full flex items-center justify-center cursor-pointer bg-transparent border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
+                      >
                         <div className="w-1 h-3 bg-white/[0.1] rounded-full" />
-                      </div>
+                      </button>
                     )}
                     <div
                       className="absolute right-0 top-0 h-full w-1 cursor-col-resize bg-transparent hover:bg-primary/30 transition-colors"
-                      onMouseDown={(e) => startResize(e, column)}
+                      onMouseDown={(e) => { e.stopPropagation(); startResize(e, column) }}
                     />
                   </TableHead>
                 ))}
@@ -213,17 +223,32 @@ export function FileTable({ files, selectedFiles, onToggleSelect, onSelectAll, o
           <TableBody className="before:block before:h-2 before:content-['']">
             {sortedFiles.length === 0 ? (
               <TableRow className="hover:bg-transparent border-none">
-                <TableCell colSpan={Object.keys(columnWidths).length} className="h-40 text-center text-muted-foreground text-xs italic">
-                  {t('fileTable.noFiles')}
+                <TableCell colSpan={Object.keys(columnWidths).length} className="h-40 text-center text-muted-foreground text-xs">
+                  <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.2, ease: "easeOut" }}
+                    className="flex flex-col items-center justify-center gap-2.5 py-8"
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-white/[0.03] border border-white/[0.05] flex items-center justify-center">
+                      <FolderOpen className="h-5 w-5 text-muted-foreground/70" />
+                    </div>
+                    <span className="text-xs">{t('fileTable.noFiles')}</span>
+                  </motion.div>
                 </TableCell>
               </TableRow>
             ) : (
-              sortedFiles.map((file) => {
+              <AnimatePresence initial={false}>
+                {sortedFiles.map((file) => {
                 const isSelected = selectedFiles.includes(file.id)
                 return (
-                  <TableRow
+                  <motion.tr
                     key={file.id}
-                    className={`cursor-pointer transition-colors duration-150 border-b border-white/[0.02] hover:bg-white/[0.02] relative ${
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.18, ease: "easeOut" }}
+                    className={`cursor-pointer transition-colors duration-150 border-b border-white/[0.02] hover:bg-white/[0.025] relative ${
                       isSelected ? "bg-primary/[0.06]" : ""
                     }`}
                     style={{ height: "54px" }}
@@ -261,7 +286,7 @@ export function FileTable({ files, selectedFiles, onToggleSelect, onSelectAll, o
                                   <div className="w-8 h-8 rounded-lg bg-white/[0.02] border border-white/[0.05] flex items-center justify-center shrink-0">
                                     <SystemFileIcon filename={file.filename} fallbackType={file.type} />
                                   </div>
-                                  <span className="truncate text-xs font-semibold text-white/90 tracking-tight">{file.filename}</span>
+                                  <span className="truncate text-xs font-semibold text-white/90 tracking-tight" title={file.filename}>{file.filename}</span>
                                 </div>
                               </TableCell>
                             )
@@ -273,13 +298,16 @@ export function FileTable({ files, selectedFiles, onToggleSelect, onSelectAll, o
                             )
                           case "progress": {
                             const isActive = file.status.toLowerCase() === 'in progress' || file.status.toLowerCase() === 'downloading'
+                            const progressRatio = Math.min(Math.max(file.progress || 0, 0), 100) / 100
                             return (
                               <TableCell key={column} className="py-2.5 px-3">
                                 <div className="flex items-center gap-3">
                                   <div className="relative flex-1 h-1.5 bg-white/[0.04] rounded-full overflow-hidden">
-                                    <div
-                                      className={`h-full rounded-full transition-all duration-500 ${isActive ? 'progress-active' : 'bg-primary/40'}`}
-                                      style={{ width: `${file.progress}%` }}
+                                    <motion.div
+                                      className={`h-full w-full origin-left rounded-full ${isActive ? 'progress-active' : 'bg-primary/40'}`}
+                                      initial={false}
+                                      animate={{ scaleX: progressRatio }}
+                                      transition={{ duration: 0.35, ease: "easeOut" }}
                                     />
                                   </div>
                                   <span className={`text-[10px] w-9 font-mono text-right font-bold ${isActive ? 'text-primary' : 'text-muted-foreground'}`}>
@@ -328,9 +356,10 @@ export function FileTable({ files, selectedFiles, onToggleSelect, onSelectAll, o
                             )
                         }
                       })}
-                  </TableRow>
+                  </motion.tr>
                 )
-              })
+              })}
+              </AnimatePresence>
             )}
           </TableBody>
         </Table>

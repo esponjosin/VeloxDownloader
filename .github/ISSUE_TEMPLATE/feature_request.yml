@@ -1,0 +1,70 @@
+name: Feature request
+description: Suggest an idea or improvement for Velox Downloader.
+title: "[Feature]: "
+labels: ["enhancement"]
+assignees: []
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting an improvement. Please describe the problem you want to solve and how you imagine the feature working.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and this feature has not been requested yet.
+          required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Velox Downloader version
+      description: Find it in the app under Settings → Updates, or in the installer window.
+      placeholder: "e.g. 0.3.1"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Where would this feature apply?
+      options:
+        - Desktop app
+        - Installer / updater
+        - Chrome extension
+        - Firefox extension
+        - Native messaging / browser integration
+        - Other / not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What problem are you trying to solve? Why is the current behavior not enough?
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: Describe how you would like the feature to work.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any other approaches or workarounds you have considered.
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Additional context
+      description: Mockups, screenshots, examples from other apps, or anything else that helps explain the idea.

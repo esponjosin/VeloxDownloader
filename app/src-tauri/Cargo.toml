@@ -1,8 +1,9 @@
 [package]
 edition = "2021"
 name = "velox-downloader"
-version = "0.2.0"
+version = "0.3.1"
 description = "A desktop download manager"
+license = "AGPL-3.0-only"
 authors = ["Velox Team"]
 
 [build-dependencies]

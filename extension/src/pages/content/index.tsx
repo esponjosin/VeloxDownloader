@@ -18,7 +18,6 @@ const MAX_SEEN_URLS = 2000;
 const MIN_SCAN_INTERVAL_MS = 2500;
 let lastScanAt = 0;
 let scanScheduled = false;
-let scanTimer: ReturnType<typeof setTimeout> | null = null;
 
 type IdleWindow = Window & {
   requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
@@ -33,8 +32,7 @@ function scheduleScan(delayMs?: number) {
     ? delayMs
     : Math.max(250, MIN_SCAN_INTERVAL_MS - sinceLast);
 
-  scanTimer = setTimeout(() => {
-    scanTimer = null;
+  setTimeout(() => {
     if (document.hidden) {
       scanScheduled = false;
       return;
@@ -98,8 +96,6 @@ observer.observe(document.body || document.documentElement, {
 
 // --- History API hook for SPA navigation ---
 let lastUrl = window.location.href;
-const originalPushState = history.pushState;
-const originalReplaceState = history.replaceState;
 
 function patchHistory(method: typeof history.pushState) {
   return function (this: typeof history, ...args: Parameters<typeof history.pushState>) {

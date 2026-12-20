@@ -211,8 +211,10 @@ export function detectBrowserLang(): Lang {
 
 export async function getStoredLang(): Promise<Lang> {
   try {
-    const stored: any = await browser.storage.local.get(LANG_KEY);
-    if (stored?.[LANG_KEY] === 'es' || stored?.[LANG_KEY] === 'en') return stored[LANG_KEY];
+    const stored = (await browser.storage.local.get(LANG_KEY)) as Record<string, unknown>;
+    if (stored?.[LANG_KEY] === 'es' || stored?.[LANG_KEY] === 'en') {
+      return stored[LANG_KEY] as Lang;
+    }
   } catch { /* ignore */ }
   return detectBrowserLang();
 }

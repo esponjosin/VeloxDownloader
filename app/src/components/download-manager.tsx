@@ -538,8 +538,10 @@ export function DownloadManager() {
           return file.status.toLowerCase() === "in progress" || file.status.toLowerCase() === "downloading"
         case "paused":
           return file.status.toLowerCase() === "paused"
-        case "error":
-          return file.status.toLowerCase() === "error"
+        case "error": {
+          const status = file.status.toLowerCase()
+          return status === "error" || status.startsWith("failed")
+        }
         case "document":
           return file.type.toLowerCase() === "document"
         case "image":
@@ -728,10 +730,13 @@ export function DownloadManager() {
     setDetailFileId(fileId)
   }, [])
 
+  const filesRef = useRef(files)
+  useEffect(() => { filesRef.current = files }, [files])
+
   //File watcher: remove completed downloads whose files were deleted from disk
   useEffect(() => {
     const interval = setInterval(async () => {
-      const finished = files.filter(f =>
+      const finished = filesRef.current.filter(f =>
         f.status === 'completed' || f.status === 'error' || f.status.includes('failed') || f.status.includes('cancelled')
       )
       if (finished.length === 0) return
@@ -749,7 +754,7 @@ export function DownloadManager() {
       } catch { /* ignore background errors */ }
     }, 60000)
     return () => clearInterval(interval)
-  }, [files, toast, t])
+  }, [toast, t])
 
   const currentSpeed = useMemo(() => files.reduce((acc, f) => acc + (f.speed || 0), 0), [files])
 

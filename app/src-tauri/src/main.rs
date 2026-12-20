@@ -6,7 +6,6 @@ mod updater;
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
-use dirs;
 use download::engine::{DownloadEngine, EngineConfig};
 use download::task::DownloadTask;
 use serde::{Deserialize, Serialize};
@@ -381,6 +380,7 @@ fn expand_path_variables(template: &str, content_type: &str, domain: &str) -> St
 
 // ========== PIPELINE CENTRALIZADA ==========
 
+#[allow(clippy::too_many_arguments)]
 async fn pipeline_add_download(
     state: &AppState,
     url: String,
@@ -429,8 +429,6 @@ async fn pipeline_add_download(
             let current_has_ext = filename.as_ref().map(|f| f.contains('.')).unwrap_or(false);
             if !current_has_ext {
                 filename = probe_filename;
-            } else if filename.is_none() {
-                filename = probe_filename;
             }
         } else if filename.is_none() {
             filename = probe_filename;
@@ -444,7 +442,7 @@ async fn pipeline_add_download(
     // Fallback filename from URL if probe didn't provide one
     if filename.is_none() || filename.as_deref() == Some("") {
         filename = Some(effective_url
-            .split('/').last().unwrap_or("download")
+            .split('/').next_back().unwrap_or("download")
             .split('?').next().unwrap_or("download")
             .to_string());
         if filename.as_deref() == Some("") {
@@ -460,7 +458,7 @@ async fn pipeline_add_download(
     // 3. Fallback por si acaso falla la red
     let resolved_filename = filename.unwrap_or_else(|| {
         let fallback = url.split('/')
-            .last()
+            .next_back()
             .unwrap_or("download")
             .split('?')
             .next()
@@ -566,6 +564,7 @@ async fn add_download(
 
 /// Confirm and start a download from the extension (user chose path+filename in dialog)
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 async fn confirm_download(
     url: String,
     filename: String,
@@ -1367,49 +1366,49 @@ fn start_tcp_server(state: Arc<AppState>) {
 
     log::info!("Principal TCP Server listening on port {}", TCP_PORT);
 
-    for stream in listener.incoming() {
-        if let Ok(mut stream) = stream {
-            let state_clone = state.clone();
-            let tunnel_id = NEXT_TUNNEL_ID.fetch_add(1, Ordering::Relaxed);
+    for mut stream in listener.incoming().flatten() {
+        let state_clone = state.clone();
+        let tunnel_id = NEXT_TUNNEL_ID.fetch_add(1, Ordering::Relaxed);
 
-            // Register this tunnel stream for spontaneous broadcast notifications
-            if let Ok(stream_clone) = stream.try_clone() {
-                let mut tunnels = state_clone.active_tunnels.lock().unwrap();
-                tunnels.insert(tunnel_id, stream_clone);
+        // Register this tunnel stream for spontaneous broadcast notifications
+        if let Ok(stream_clone) = stream.try_clone() {
+            let mut tunnels = state_clone.active_tunnels.lock().unwrap();
+            tunnels.insert(tunnel_id, stream_clone);
+        }
+
+        tauri::async_runtime::spawn(async move {
+            let mut reader = BufReader::new(&mut stream);
+            let mut line = String::new();
+
+            while let Ok(bytes) = reader.read_line(&mut line) {
+                if bytes == 0 { break; }
+
+                if let Ok(msg) = serde_json::from_str::<TunnelMessage>(&line) {
+                    let response = process_native_message_async(&msg, &state_clone, Some(tunnel_id)).await;
+                    let resp_line = match serde_json::to_string(&response) {
+                        Ok(s) => format!("{}\n", s),
+                        Err(_) => break,
+                    };
+                    if reader.get_mut().write_all(resp_line.as_bytes()).is_err() {
+                        break;
+                    }
+                    let _ = reader.get_mut().flush();
+                }
+                line.clear();
             }
 
-            tauri::async_runtime::spawn(async move {
-                let mut reader = BufReader::new(&mut stream);
-                let mut line = String::new();
-
-                while let Ok(bytes) = reader.read_line(&mut line) {
-                    if bytes == 0 { break; }
-
-                    if let Ok(msg) = serde_json::from_str::<TunnelMessage>(&line) {
-                        let response = process_native_message_async(&msg, &state_clone, Some(tunnel_id)).await;
-                        let resp_line = match serde_json::to_string(&response) {
-                            Ok(s) => format!("{}\n", s),
-                            Err(_) => break,
-                        };
-                        if let Err(_) = reader.get_mut().write_all(resp_line.as_bytes()) {
-                            break;
-                        }
-                        let _ = reader.get_mut().flush();
-                    }
-                    line.clear();
-                }
-
-                // Connection closed: remove the tunnel clone to avoid leaking sockets
-                state_clone.active_tunnels.lock().unwrap().remove(&tunnel_id);
-                handle_native_channel_closed(&state_clone, Some(tunnel_id));
-            });
-        }
+            // Connection closed: remove the tunnel clone to avoid leaking sockets
+            state_clone.active_tunnels.lock().unwrap().remove(&tunnel_id);
+            handle_native_channel_closed(&state_clone, Some(tunnel_id));
+        });
     }
 }
 
 async fn init_download_engine(app_handle: AppHandle) -> Option<DownloadEngine> {
-    let mut config = EngineConfig::default();
-    config.app_handle = Some(app_handle);
+    let config = EngineConfig {
+        app_handle: Some(app_handle),
+        ..Default::default()
+    };
     DownloadEngine::new(config).await.ok()
 }
 
@@ -1428,7 +1427,7 @@ fn run_as_proxy(mut stream: TcpStream) {
         while let Ok(bytes) = reader.read_line(&mut line) {
             if bytes == 0 { break; }
             if let Ok(resp) = serde_json::from_str::<TunnelResponse>(&line) {
-                if let Err(_) = write_native_message(&resp) {
+                if write_native_message(&resp).is_err() {
                     break;
                 }
             }
@@ -1443,7 +1442,7 @@ fn run_as_proxy(mut stream: TcpStream) {
     // Thread: Standard Input -> TCP Stream
     while let Ok(Some(msg)) = read_native_message() {
         if let Ok(line) = serde_json::to_string(&msg) {
-            if let Err(_) = stream.write_all(format!("{}\n", line).as_bytes()) {
+            if stream.write_all(format!("{}\n", line).as_bytes()).is_err() {
                 break;
             }
             let _ = stream.flush();
@@ -1534,10 +1533,10 @@ fn build_tray_menu<R: tauri::Runtime, M: tauri::Manager<R>>(
         if language == "es" { key_es.to_string() } else { key_en.to_string() }
     };
 
-    let showhide = tauri::menu::MenuItemBuilder::with_id("showhide", &t("Hide", "Ocultar")).build(app)?;
-    let settings_item = tauri::menu::MenuItemBuilder::with_id("settings", &t("Settings", "Configuración")).build(app)?;
-    let check_updates_item = tauri::menu::MenuItemBuilder::with_id("check_updates", &t("Check for updates", "Buscar actualizaciones")).build(app)?;
-    let quit_item = tauri::menu::MenuItemBuilder::with_id("quit", &t("Quit", "Salir")).build(app)?;
+    let showhide = tauri::menu::MenuItemBuilder::with_id("showhide", t("Hide", "Ocultar")).build(app)?;
+    let settings_item = tauri::menu::MenuItemBuilder::with_id("settings", t("Settings", "Configuración")).build(app)?;
+    let check_updates_item = tauri::menu::MenuItemBuilder::with_id("check_updates", t("Check for updates", "Buscar actualizaciones")).build(app)?;
+    let quit_item = tauri::menu::MenuItemBuilder::with_id("quit", t("Quit", "Salir")).build(app)?;
 
     let menu = tauri::menu::MenuBuilder::new(app)
         .item(&showhide)
@@ -1665,20 +1664,17 @@ fn main() {
                     }
                 })
                 .on_tray_icon_event(move |_tray_icon, event| {
-                    match event {
-                        tauri::tray::TrayIconEvent::DoubleClick { .. } => {
-                            if let Some(window) = _tray_icon.app_handle().get_webview_window("main") {
-                                let is_visible = window.is_visible().unwrap_or(false);
-                                if is_visible {
-                                    let _ = window.hide();
-                                } else {
-                                    let _ = window.show();
-                                    let _ = window.unminimize();
-                                    let _ = window.set_focus();
-                                }
+                    if let tauri::tray::TrayIconEvent::DoubleClick { .. } = event {
+                        if let Some(window) = _tray_icon.app_handle().get_webview_window("main") {
+                            let is_visible = window.is_visible().unwrap_or(false);
+                            if is_visible {
+                                let _ = window.hide();
+                            } else {
+                                let _ = window.show();
+                                let _ = window.unminimize();
+                                let _ = window.set_focus();
                             }
                         }
-                        _ => {}
                     }
                 })
                 .build(app)?;
@@ -1728,7 +1724,7 @@ fn main() {
                             // Checkpoints whose .part was deleted (e.g. manual deletion,
                             // disk cleanup, or a failed move) would otherwise appear briefly
                             // and then vanish when the resume attempt fails.
-                            if !cp_manager.get_part_file(&id).await.is_some() {
+                            if cp_manager.get_part_file(&id).await.is_none() {
                                 // Remove the orphaned meta file so it never shows up.
                                 let _ = cp_manager.cleanup_checkpoint(&id).await;
                                 continue;

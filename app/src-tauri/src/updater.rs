@@ -349,7 +349,7 @@ fn find_cached_ready(current_version: &str) -> Option<FetchedManifest> {
             _ => continue,
         }
     }
-    candidates.sort_by(|a, b| b.manifest.version().cmp(&a.manifest.version()));
+    candidates.sort_by_key(|m| std::cmp::Reverse(m.manifest.version()));
     candidates.into_iter().next()
 }
 

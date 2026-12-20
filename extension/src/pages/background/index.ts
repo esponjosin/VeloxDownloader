@@ -3,7 +3,6 @@
 // Persistent native connection + capture filter system
 // ============================================================
 
-import { downloads } from 'webextension-polyfill';
 import { getStoredLang, translate } from '../../i18n';
 
 console.log('Velox Downloader V2 - Background script loaded');
@@ -117,7 +116,10 @@ const DEFAULT_STATS: StatsData = {
 
 const EXTENSION_START_TIME = Date.now() - 5000;
 const MIN_SIZE_BYTES = 5 * 1024 * 1024;
+const PENDING_SIZE_POLL_MS = 150;
+const PENDING_SIZE_TIMEOUT_MS = 10000;
 const pendingSizeIds = new Set<number>();
+const pendingSizePolling = new Set<number>();
 
 // ============================================================
 // Storage Keys
@@ -142,8 +144,31 @@ interface PendingNativeDownload {
 // Persistent Native Messaging Port
 // ============================================================
 
-let nativePort: browser.runtime.Port | null = null;
-let pendingRequests = new Map<string, (response: any) => void>();
+interface AppNotification {
+  type?: string;
+  id?: string;
+  ids?: unknown[];
+  url?: string;
+  reason?: string;
+  blockedDomains?: string[];
+}
+
+interface NativeResponse {
+  success?: boolean;
+  message?: string;
+  error?: string;
+  requestId?: string;
+  data?: AppNotification;
+}
+
+type NativePort = ReturnType<typeof browser.runtime.connectNative>;
+type NativePortWithError = NativePort & {
+  error?: { message?: string };
+  onError?: { addListener?: (listener: (err: unknown) => void) => void };
+};
+
+let nativePort: NativePort | null = null;
+let pendingRequests = new Map<string, (response: NativeResponse) => void>();
 let requestIdCounter = 0;
 let cachedConfig: VeloxConfig | null = null;
 
@@ -235,7 +260,7 @@ async function checkPendingWatchdog(): Promise<void> {
   }
 }
 
-function finishNativeSession(port: any | null, errorReason: string, logReason: string): void {
+function finishNativeSession(port: NativePort | null, errorReason: string, logReason: string): void {
   if (port != null && nativePort !== port) return;
   console.log('native session ended:', logReason);
   const deadPort = nativePort;
@@ -419,7 +444,7 @@ async function addDetectedMedia(tabId: number, media: DetectedMediaItem[]): Prom
 
 function connectNative(): void {
   if (nativePort) {
-    try { nativePort.disconnect(); } catch (_) { /* ignore */ }
+    try { nativePort.disconnect(); } catch { /* ignore */ }
     nativePort = null;
   }
 
@@ -429,13 +454,14 @@ function connectNative(): void {
     console.log('connected to native app');
 
     // En Firefox / algunos polyfills existe port.error; en Chromium va por runtime.lastError
+    const portWithError = port as NativePortWithError;
     if ('error' in port) {
-      (port as any).onError?.addListener?.((err: unknown) => {
+      portWithError.onError?.addListener?.((err: unknown) => {
         console.warn('native port error:', err);
       });
     }
 
-    port.onMessage.addListener((response: any) => {
+    port.onMessage.addListener((response: NativeResponse) => {
       lastNativeMessageAt = Date.now();
       if (response?.requestId && pendingRequests.has(response.requestId)) {
         const resolve = pendingRequests.get(response.requestId)!;
@@ -446,12 +472,13 @@ function connectNative(): void {
       }
     });
 
-    port.onDisconnect.addListener((disconnectedPort?: any) => {
+    port.onDisconnect.addListener((disconnectedPort?: unknown) => {
       // Consumir lastError SIEMPRE en el primer renglón del callback
       const chromeLastError =
         typeof chrome !== 'undefined' ? chrome.runtime?.lastError : undefined;
       const browserLastError = browser.runtime?.lastError;
-      const portError = disconnectedPort?.error ?? (port as any)?.error;
+      const disconnectedWithError = disconnectedPort as NativePortWithError | undefined;
+      const portError = disconnectedWithError?.error ?? portWithError.error;
 
       const reason =
         chromeLastError?.message ??
@@ -470,7 +497,7 @@ function connectNative(): void {
   }
 }
 
-function sendViaPort(message: Record<string, unknown>, timeoutMs = 30000): Promise<any> {
+function sendViaPort(message: Record<string, unknown>, timeoutMs = 30000): Promise<NativeResponse> {
   return new Promise((resolve) => {
     if (!nativePort) {
       connectNative();
@@ -486,7 +513,7 @@ function sendViaPort(message: Record<string, unknown>, timeoutMs = 30000): Promi
       resolve({ success: false, error: 'timeout' });
     }, timeoutMs);
 
-    pendingRequests.set(requestId, (response: any) => {
+    pendingRequests.set(requestId, (response: NativeResponse) => {
       clearTimeout(timeout);
       resolve(response);
     });
@@ -505,7 +532,7 @@ function sendViaPort(message: Record<string, unknown>, timeoutMs = 30000): Promi
 // Spontaneous App Notification Handler (Bypass / Domain Sync)
 // ============================================================
 
-async function handleAppNotification(data: any): Promise<void> {
+async function handleAppNotification(data: AppNotification): Promise<void> {
   console.log('Received spontaneous notification from native app:', data);
   if (!data?.type) return;
 
@@ -559,7 +586,7 @@ async function handleAppNotification(data: any): Promise<void> {
         // Broadcast local message to update open popup UI
         try {
           await browser.runtime.sendMessage({ type: 'config_updated', config });
-        } catch (_) { /* popup might be closed */ }
+        } catch { /* popup might be closed */ }
       }
       break;
     }
@@ -703,7 +730,7 @@ async function sendToNativeApp(
     if (domain) {
       const parts = domain.split('.');
       // Run domain + parent-domain cookie queries in parallel to cut latency
-      const queries: Promise<any[]>[] = [browser.cookies.getAll({ domain })];
+      const queries = [browser.cookies.getAll({ domain })];
       if (parts.length > 2) {
         queries.push(browser.cookies.getAll({ domain: '.' + parts.slice(-2).join('.') }));
       }
@@ -840,6 +867,68 @@ async function processDownload(download: DownloadItem): Promise<void> {
 // Download Listener - Main Filter Logic
 // ============================================================
 
+// Firefox reports totalBytes/fileSize as -1 in onCreated and does not fire
+// onChanged when totalBytes becomes known, so poll downloads.search() until
+// the browser knows the size (or enough bytes have arrived to know it is big).
+function schedulePendingSizeResolution(download: DownloadItem): void {
+  const id = download.id;
+  if (id == null) return;
+  pendingSizeIds.add(id);
+  if (pendingSizePolling.has(id)) return;
+  pendingSizePolling.add(id);
+
+  void (async () => {
+    const started = Date.now();
+    try {
+      while (pendingSizeIds.has(id) && Date.now() - started < PENDING_SIZE_TIMEOUT_MS) {
+        await new Promise((resolve) => setTimeout(resolve, PENDING_SIZE_POLL_MS));
+        if (!pendingSizeIds.has(id)) return;
+
+        let item: DownloadItem | undefined;
+        try {
+          const results: DownloadItem[] = await browser.downloads.search({ id });
+          item = results?.[0];
+        } catch (error) {
+          console.warn("Failed to inspect pending download:", error);
+          pendingSizeIds.delete(id);
+          return;
+        }
+        if (!item) {
+          pendingSizeIds.delete(id);
+          return;
+        }
+        if (item.state && item.state !== "in_progress") {
+          pendingSizeIds.delete(id);
+          console.log("skipping: download finished before size was known", item.url);
+          return;
+        }
+
+        const size = getKnownSize(item);
+        if (size > 0) {
+          pendingSizeIds.delete(id);
+          if (size < MIN_SIZE_BYTES) {
+            console.log("skipping: file smaller than 5MB", size);
+            return;
+          }
+          await processDownload(item);
+          return;
+        }
+        if (typeof item.bytesReceived === "number" && item.bytesReceived >= MIN_SIZE_BYTES) {
+          pendingSizeIds.delete(id);
+          await processDownload(item);
+          return;
+        }
+      }
+      if (pendingSizeIds.has(id)) {
+        pendingSizeIds.delete(id);
+        console.log("skipping: could not determine download size in time");
+      }
+    } finally {
+      pendingSizePolling.delete(id);
+    }
+  })();
+}
+
 browser.downloads.onCreated.addListener(async (download: DownloadItem): Promise<void> => {
   if (!download.id || !download.url) return;
 
@@ -856,9 +945,10 @@ browser.downloads.onCreated.addListener(async (download: DownloadItem): Promise<
 
   const size: number = getKnownSize(download);
 
-  // Defer decision until onChanged if the browser hasn't received Content-Length yet
+  // The browser hasn't reported the size yet (common in Firefox)
   if (size === -1) {
-    pendingSizeIds.add(download.id);
+    console.log("download size unknown, checking progress:", download.url);
+    schedulePendingSizeResolution(download);
     return;
   }
 
@@ -874,7 +964,7 @@ browser.downloads.onCreated.addListener(async (download: DownloadItem): Promise<
 // Download Change Listener - Deferred Size Check
 // ============================================================
 
-browser.downloads.onChanged.addListener(async (delta: DownloadDelta): Promise<void> => {
+browser.downloads.onChanged.addListener(async (delta): Promise<void> => {
   if (!pendingSizeIds.has(delta.id)) return;
 
   // Clean up if the download finished, failed, or was cancelled before size resolved
@@ -916,7 +1006,7 @@ async function setupContextMenu(): Promise<void> {
         contexts: ['link', 'page'],
       });
     });
-  } catch (_) { /* ignore */ }
+  } catch { /* ignore */ }
 }
 
 setupContextMenu();
@@ -985,7 +1075,7 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return true;
 });
 
-async function handleMessage(message: { type: string; payload?: unknown }, sender?: any): Promise<unknown> {
+async function handleMessage(message: { type: string; payload?: unknown }, sender?: { tab?: { id?: number } }): Promise<unknown> {
   switch (message.type) {
     case 'get_config': {
       const config = await loadConfig();

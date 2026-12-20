@@ -49,15 +49,37 @@ if (-not $SkipExtensions) {
 }
 
 if (-not $SkipTauri) {
-    Write-Step "Building Installer"
-    Set-Location (Join-Path $repoRoot "installer")
-    if (-not (Test-Path "node_modules")) { npm install }
-    npx tauri build --no-bundle
-
-    Write-Step "Building Desktop App"
-    Set-Location (Join-Path $repoRoot "app")
-    if (-not (Test-Path "node_modules")) { npm install }
-    npx tauri build --no-bundle
+    Write-Step "Building Installer and Desktop App in parallel"
+    $buildJobs = @(
+        Start-Job -ScriptBlock {
+            param($dir)
+            Set-Location $dir
+            if (-not (Test-Path "node_modules")) {
+                npm install
+                if ($LASTEXITCODE -ne 0) { throw "npm install failed in $dir" }
+            }
+            npx tauri build --no-bundle
+            if ($LASTEXITCODE -ne 0) { throw "tauri build failed in $dir" }
+        } -ArgumentList (Join-Path $repoRoot "installer")
+        Start-Job -ScriptBlock {
+            param($dir)
+            Set-Location $dir
+            if (-not (Test-Path "node_modules")) {
+                npm install
+                if ($LASTEXITCODE -ne 0) { throw "npm install failed in $dir" }
+            }
+            npx tauri build --no-bundle
+            if ($LASTEXITCODE -ne 0) { throw "tauri build failed in $dir" }
+        } -ArgumentList (Join-Path $repoRoot "app")
+    )
+    Wait-Job $buildJobs | Out-Null
+    $failed = $false
+    foreach ($job in $buildJobs) {
+        Receive-Job $job -ErrorAction Continue
+        if ($job.State -eq "Failed") { $failed = $true }
+    }
+    $buildJobs | Remove-Job -Force
+    if ($failed) { throw "Rust/Tauri build failed" }
 
     Write-Step "Packaging release artifacts"
     Set-Location $repoRoot

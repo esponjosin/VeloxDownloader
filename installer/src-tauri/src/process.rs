@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-use sysinfo::{Pid, ProcessRefreshKind, RefreshKind, System};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 use crate::events::Reporter;
 
@@ -26,10 +26,15 @@ pub fn find_processes_in_dir(dir: &Path) -> Vec<u32> {
     let prefix = format!("{target}{separator}");
     let current_pid = std::process::id();
 
-    let mut system = System::new_with_specifics(
-        RefreshKind::new().with_processes(ProcessRefreshKind::new().with_exe(sysinfo::UpdateKind::Always)),
+    let mut system = match System::new() {
+        Ok(system) => system,
+        Err(_) => return Vec::new(),
+    };
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing().with_exe(sysinfo::UpdateKind::Always),
     );
-    system.refresh_processes_specifics(ProcessRefreshKind::new().with_exe(sysinfo::UpdateKind::Always));
 
     system
         .processes()
@@ -50,11 +55,17 @@ pub fn find_processes_in_dir(dir: &Path) -> Vec<u32> {
 }
 
 pub fn is_pid_running(pid: u32) -> bool {
-    let mut system = System::new_with_specifics(
-        RefreshKind::new().with_processes(ProcessRefreshKind::new()),
+    let mut system = match System::new() {
+        Ok(system) => system,
+        Err(_) => return false,
+    };
+    let target = Pid::from_u32(pid);
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[target]),
+        true,
+        ProcessRefreshKind::nothing(),
     );
-    system.refresh_processes_specifics(ProcessRefreshKind::new());
-    system.process(Pid::from_u32(pid)).is_some()
+    system.process(target).is_some()
 }
 
 pub async fn wait_pid_exit(pid: u32, timeout: Duration) -> bool {

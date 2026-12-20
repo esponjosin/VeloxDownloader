@@ -7,7 +7,9 @@ use tokio::sync::Mutex;
 
 /// Status of a download task (serializable via DownloadStatusSerde)
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Default)]
 pub enum DownloadStatus {
+    #[default]
     Pending,
     Downloading,
     Paused,
@@ -16,11 +18,6 @@ pub enum DownloadStatus {
     Cancelled,
 }
 
-impl Default for DownloadStatus {
-    fn default() -> Self {
-        Self::Pending
-    }
-}
 
 impl std::fmt::Display for DownloadStatus {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -87,11 +84,7 @@ impl ChunkInfo {
         }
         let end_val = *self.end.lock().await;
         let current_pos = self.start + self.downloaded.load(Ordering::Relaxed);
-        if end_val > current_pos {
-            end_val - current_pos
-        } else {
-            0
-        }
+        end_val.saturating_sub(current_pos)
     }
 }
 
@@ -242,7 +235,7 @@ impl DownloadTask {
 /// Infer file type from extension
 pub fn infer_file_type(filename: &str) -> String {
     let lower = filename.to_lowercase();
-    let ext = lower.split('.').last().unwrap_or("");
+    let ext = lower.split('.').next_back().unwrap_or("");
 
     match ext {
         "jpg" | "jpeg" | "png" | "gif" | "bmp" | "svg" | "webp" | "ico" | "avif" => "image",

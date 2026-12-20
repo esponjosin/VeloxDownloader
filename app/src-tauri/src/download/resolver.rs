@@ -146,7 +146,7 @@ fn resolve_gofile(
         }
 
         // Step 3: Find the first downloadable file
-        for (_file_id, file_info) in &body.data.children {
+        for file_info in body.data.children.values() {
             if !file_info.link.is_empty() {
                 log::info!(
                     "[RESOLVER] gofile.io resolved: {} -> {} (size: {:?})",

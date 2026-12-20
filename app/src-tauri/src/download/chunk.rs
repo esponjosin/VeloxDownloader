@@ -13,6 +13,7 @@ use std::sync::Arc;
 /// Sends received bytes to the I/O actor via bounded channel instead of writing directly.
 /// Suspends when channel is full (backpressure from slow disk).
 /// Retries 429 rate-limit responses with exponential backoff.
+#[allow(clippy::too_many_arguments)]
 pub async fn download_chunk_dynamic(
     chunk_info: ChunkInfo,
     url: String,

@@ -177,10 +177,8 @@ pub async fn probe_url_with_client(
     result.supports_compression = server_handles_compression(&result.server);
 
     if result.is_anti_bot {
-        return Err(format!(
-            "Anti-bot protection detected. The server returned a challenge page instead of the file. \
-             Try downloading from the browser extension to forward your session cookies."
-        ));
+        return Err("Anti-bot protection detected. The server returned a challenge page instead of the file. \
+             Try downloading from the browser extension to forward your session cookies.".to_string());
     }
 
     if result.is_html && !result.is_anti_bot {
@@ -286,7 +284,7 @@ fn calculate_suggested_chunks(size: u64, accepts_ranges: bool, server: &str) -> 
     }
 
     // Base calculation: 1 chunk per 8MB, capped at 32
-    let base = ((size / (8 * 1024 * 1024)) as usize).max(2).min(32);
+    let base = ((size / (8 * 1024 * 1024)) as usize).clamp(2, 32);
 
     // Server-specific adjustments
     let server_lower = server.to_lowercase();
@@ -337,7 +335,7 @@ fn extract_filename(
     // 2. URL path first
     let path_name = url
         .split('?').next()
-        .and_then(|u| u.split('/').last())
+        .and_then(|u| u.split('/').next_back())
         .filter(|s| !s.is_empty() && s.contains('.'));
 
     if let Some(name) = path_name {

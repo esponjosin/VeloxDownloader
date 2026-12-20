@@ -26,6 +26,7 @@ pub struct IoError {
 /// Returns (sender, error_watcher, join_handle).
 /// - Drop all senders and await the join handle to guarantee all data is flushed.
 /// - Check error_watcher after completion to detect disk errors.
+///
 /// Channel capacity is 16 slots (~up to ~1MB max inflight at 64KB payloads).
 pub fn spawn_io_actor(
     file_path: String,
@@ -41,6 +42,7 @@ pub fn spawn_io_actor(
         let file = match OpenOptions::new()
             .create(true)
             .write(true)
+            .truncate(false)
             .open(&file_path)
             .await
         {

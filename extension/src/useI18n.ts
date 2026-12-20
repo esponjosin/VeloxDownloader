@@ -10,7 +10,7 @@ export function useI18n() {
       if (mounted) setLangState(l);
     });
 
-    const listener = (changes: Record<string, any>, area: string) => {
+    const listener = (changes: Record<string, { oldValue?: unknown; newValue?: unknown }>, area: string) => {
       if (area === 'local' && changes.velox_language) {
         const next = changes.velox_language.newValue;
         if (next === 'es' || next === 'en') setLangState(next);

@@ -14,21 +14,23 @@ env:
 
 jobs:
   build:
-    name: Build (${{ matrix.asset }})
+    name: Build (${{ matrix.asset }}, ${{ matrix.component }})
     env:
       RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, asset: windows-x64, ext: .exe }
-          - { os: ubuntu-22.04, asset: linux-x64, ext: '' }
+          - { os: windows-latest, asset: windows-x64, component: app, workspace: app/src-tauri, npm_dir: app, binary: velox-downloader.exe }
+          - { os: windows-latest, asset: windows-x64, component: installer, workspace: installer/src-tauri, npm_dir: installer, binary: velox-installer.exe }
+          - { os: ubuntu-22.04, asset: linux-x64, component: app, workspace: app/src-tauri, npm_dir: app, binary: velox-downloader }
+          - { os: ubuntu-22.04, asset: linux-x64, component: installer, workspace: installer/src-tauri, npm_dir: installer, binary: velox-installer }
     runs-on: ${{ matrix.os }}
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
       - name: Disable Windows Defender
         if: runner.os == 'Windows'
@@ -39,66 +41,97 @@ jobs:
         with:
           components: llvm-tools-preview
 
-      - name: Use lld linker on Windows
-        if: runner.os == 'Windows'
+      - name: Configure lld linker
         run: |
           mkdir -p ~/.cargo
-          cat << 'EOF' >> ~/.cargo/config.toml
-          [target.x86_64-pc-windows-msvc]
-          linker = "rust-lld.exe"
-          EOF
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            printf '[target.x86_64-pc-windows-msvc]\nlinker = "rust-lld.exe"\n' >> ~/.cargo/config.toml
+          else
+            printf '[target.x86_64-unknown-linux-gnu]\nlinker = "clang"\nrustflags = ["-C", "link-arg=-fuse-ld=lld"]\n' >> ~/.cargo/config.toml
+          fi
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@v2.9.3
         with:
-          workspaces: |
-            installer/src-tauri
-            app/src-tauri
+          workspaces: ${{ matrix.workspace }}
+          key: ${{ matrix.component }}
+          cache-on-failure: true
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: '24'
           cache: 'npm'
-          cache-dependency-path: |
-            app/package-lock.json
-            installer/package-lock.json
-            extension/package-lock.json
+          cache-dependency-path: ${{ matrix.npm_dir }}/package-lock.json
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential libssl-dev libxdo-dev patchelf \
+          sudo apt-get install -y build-essential clang lld libssl-dev libxdo-dev patchelf \
             libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
 
       - name: Verify tag matches version
         run: node scripts/check-version.mjs "$RELEASE_TAG"
 
       - name: Install Node dependencies
-        run: |
-          npm --prefix installer ci
-          npm --prefix app ci
+        run: npm --prefix ${{ matrix.npm_dir }} ci
 
-      - name: Build installer
-        working-directory: installer
+      - name: Build ${{ matrix.component }}
+        working-directory: ${{ matrix.npm_dir }}
         run: npx tauri build --no-bundle
 
-      - name: Build app
-        working-directory: app
-        run: npx tauri build --no-bundle
+      - name: Upload binary
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: build-${{ matrix.asset }}-${{ matrix.component }}
+          path: ${{ matrix.workspace }}/target/release/${{ matrix.binary }}
+          retention-days: 7
+          if-no-files-found: error
+
+  package:
+    name: Package (${{ matrix.asset }})
+    needs: build
+    env:
+      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        asset: [windows-x64, linux-x64]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Download app binary
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: build-${{ matrix.asset }}-app
+          path: app/src-tauri/target/release
+
+      - name: Download installer binary
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: build-${{ matrix.asset }}-installer
+          path: installer/src-tauri/target/release
 
       - name: Package
         run: node scripts/package.mjs "${{ matrix.asset }}" "$RELEASE_TAG"
 
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: dist-${{ matrix.asset }}
-          path: dist/*
+          path: |
+            dist/velox-downloader-*-${{ matrix.asset }}.tar.zst
+            dist/velox-downloader-setup-${{ matrix.asset }}*
           retention-days: 7
+          if-no-files-found: error
 
   release:
     name: Create GitHub Release
-    needs: build
+    needs: [build, package]
     runs-on: ubuntu-latest
     environment: production
     env:
@@ -106,16 +139,17 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: '24'
           cache: 'npm'
           cache-dependency-path: extension/package-lock.json
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8.0.2
         with:
+          pattern: dist-*
           path: dist
           merge-multiple: true
 
@@ -160,7 +194,7 @@ jobs:
             If you are updating from v0.1.0 (old NSIS installer), download and run the new Setup once to migrate. If you are updating from v0.3.0 on Windows and the installer says a file is in use, download and run the Windows Setup once. After that, updates are applied automatically from inside the app.
         run: |
           node scripts/make-manifest.mjs "$RELEASE_TAG"
-          npx --yes @tauri-apps/cli@2.11.2 signer sign dist/manifest.json
+          npx --yes @tauri-apps/cli@2.13.1 signer sign dist/manifest.json
           test -f dist/manifest.json.sig
 
       - name: Publish release

@@ -68,7 +68,7 @@ pub fn register_for(app_exe: &Path) -> Result<()> {
         let (key, _) = hkcu.create_subkey(&subkey)?;
         key.set_value("", &chrome_path.to_string_lossy().to_string())?;
     }
-    let (key, _) = hkcu.create_subkey(&format!(
+    let (key, _) = hkcu.create_subkey(format!(
         "Software\\Mozilla\\NativeMessagingHosts\\{NATIVE_HOST_NAME}"
     ))?;
     key.set_value("", &firefox_path.to_string_lossy().to_string())?;

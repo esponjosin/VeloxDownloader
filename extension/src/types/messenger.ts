@@ -91,7 +91,7 @@ export interface VeloxDownloadEvent {
   filename?: string;
   mimeType?: string;
   fileSize?: number;
-  state: browser.Downloads.State;
+  state: 'in_progress' | 'interrupted' | 'complete';
   startedAt?: number;
 }
 

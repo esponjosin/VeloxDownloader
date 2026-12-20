@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use futures_util::StreamExt;
 use reqwest::Client;
 use tauri::{AppHandle, Emitter};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 use tokio::sync::RwLock;
 
 use crate::download::chunk;
@@ -85,8 +85,6 @@ pub struct Engine {
 
 pub type DownloadEngine = Engine;
 
-/// Número de chunks paralelos.
-
 /// Extract short ID prefix for log disambiguation (first 8 chars of UUID).
 fn short_id(id: &str) -> &str { &id[..id.len().min(8)] }
 
@@ -100,7 +98,7 @@ fn mark_sparse(file: &std::fs::File) -> std::io::Result<()> {
     let mut returned = 0u32;
     unsafe {
         DeviceIoControl(
-            HANDLE(file.as_raw_handle() as isize),
+            HANDLE(file.as_raw_handle()),
             FSCTL_SET_SPARSE,
             None,
             0,
@@ -110,11 +108,12 @@ fn mark_sparse(file: &std::fs::File) -> std::io::Result<()> {
             None,
         )
     }
-    .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))
+    .map_err(|e| std::io::Error::other(e.to_string()))
 }
 
 /// Single-chunk full-file download fallback when server doesn't support HTTP Range.
 /// Returns total bytes downloaded or error with description (incl. link expiry).
+#[allow(clippy::too_many_arguments)]
 async fn fallback_full_download(
     url: String,
     file_path: String,
@@ -185,12 +184,19 @@ async fn fallback_full_download(
         ));
     }
 
-    let file = tokio::fs::OpenOptions::new()
+    let resuming = status == 206 && resume_offset > 0;
+    let mut file = tokio::fs::OpenOptions::new()
         .create(true)
         .write(true)
+        .truncate(!resuming)
         .open(&file_path)
         .await
         .map_err(|e| format!("Failed to open file: {}", e))?;
+    if resuming {
+        file.seek(tokio::io::SeekFrom::Start(resume_offset))
+            .await
+            .map_err(|e| format!("Failed to seek file: {}", e))?;
+    }
 
     let mut writer = tokio::io::BufWriter::with_capacity(1024 * 1024, file);
     let mut stream = response.bytes_stream();
@@ -331,6 +337,7 @@ impl Engine {
             .collect()
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn add_download_with_id(
         &self,
         id: String,
@@ -536,6 +543,7 @@ impl Engine {
                     match tokio::fs::OpenOptions::new()
                         .create(true)
                         .write(true)
+                        .truncate(false)
                         .open(&part_path)
                         .await
                     {
@@ -706,11 +714,7 @@ impl Engine {
                     let smoothed_speed = ema_speed.max(0.0) as u64;
 
                     let remaining_bytes = active_total.saturating_sub(current_bytes);
-                    let remaining = if smoothed_speed > 0 {
-                        remaining_bytes / smoothed_speed
-                    } else {
-                        u64::MAX
-                    };
+                    let remaining = remaining_bytes.checked_div(smoothed_speed).unwrap_or(u64::MAX);
 
                     let progress = if active_total > 0 {
                         ((current_bytes as f64 / active_total as f64) * 100.0).min(100.0) as u8
@@ -984,7 +988,7 @@ impl Engine {
                     {
                         let registry = monitor_registry.read().await;
                         let stall_to = Duration::from_secs(monitor_strategy.stall_timeout_secs);
-                        for (_i, chunk) in registry.iter().enumerate() {
+                        for chunk in registry.iter() {
                             let completed = chunk.completed.load(Ordering::Relaxed);
                             let failed = chunk.failed.load(Ordering::Relaxed);
                             if !completed && !failed {
@@ -1612,40 +1616,52 @@ impl Engine {
     }
 
     pub async fn get_engine_downloads(&self) -> Vec<DownloadProgressPayload> {
-        let mut out = Vec::new();
-        let map = self.downloads.lock().unwrap();
-        for (id, state) in map.iter() {
-            let progress = if state.total > 0 {
-                ((state.downloaded as f64 / state.total as f64) * 100.0) as u8
-            } else {
-                0
-            };
-            let remaining = if state.last_speed > 0 {
-                (state.total - state.downloaded) / state.last_speed
-            } else {
-                0
-            };
-            let filename = {
-                let tasks = self.tasks.read().await;
-                if let Some(t) = tasks.get(id) {
-                    t.filename.clone()
-                } else {
-                    "Unknown".to_string()
+        let rows: Vec<(String, u8, u64, u64, u64, u64, String)> = {
+            let map = self.downloads.lock().unwrap();
+            map.iter()
+                .map(|(id, state)| {
+                    let progress = if state.total > 0 {
+                        ((state.downloaded as f64 / state.total as f64) * 100.0) as u8
+                    } else {
+                        0
+                    };
+                    let remaining = state
+                        .total
+                        .saturating_sub(state.downloaded)
+                        .checked_div(state.last_speed)
+                        .unwrap_or(0);
+                    (
+                        id.clone(),
+                        progress,
+                        state.downloaded,
+                        state.total,
+                        state.last_speed,
+                        remaining,
+                        state.status.clone(),
+                    )
+                })
+                .collect()
+        };
+        let tasks = self.tasks.read().await;
+        rows.into_iter()
+            .map(|(id, progress, downloaded, total, speed, remaining, status)| {
+                let filename = tasks
+                    .get(&id)
+                    .map(|t| t.filename.clone())
+                    .unwrap_or_else(|| "Unknown".to_string());
+                DownloadProgressPayload {
+                    id,
+                    progress,
+                    downloaded,
+                    total,
+                    speed,
+                    remaining,
+                    status,
+                    filename,
+                    chunks: None,
+                    ..Default::default()
                 }
-            };
-            out.push(DownloadProgressPayload {
-                id: id.clone(),
-                progress,
-                downloaded: state.downloaded,
-                total: state.total,
-                speed: state.last_speed,
-                remaining,
-                status: state.status.clone(),
-                filename,
-                chunks: None,
-                ..Default::default()
-            });
-        }
-        out
+            })
+            .collect()
     }
 }

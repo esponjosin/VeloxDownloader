@@ -10,24 +10,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 2
  
       - name: Setup Node.js environment
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v7.2.0
         with:
-          node-version: 18
-          cache: 'yarn'
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
  
       - name: Install dependencies
-        run: yarn
+        run: npm ci
  
       - name: Build Chrome
-        run: yarn build:chrome
+        run: npm run build:chrome
 
       - name: Upload Chrome extension artifacts
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: vite-web-extension-chrome
           path: dist_chrome

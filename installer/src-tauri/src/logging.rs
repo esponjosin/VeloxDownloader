@@ -10,7 +10,7 @@ const MAX_BUFFER: usize = 1000;
 pub fn init(path: &Path) {
     let _ = create_dir_all(path.parent().unwrap_or_else(|| Path::new(".")));
     let _ = LOG_FILE.set(path.to_path_buf());
-    write_line(&format!("--- Velox Setup started ({}) ---", chrono::Local::now().to_rfc3339()));
+    write_line(format!("--- Velox Setup started ({}) ---", chrono::Local::now().to_rfc3339()));
 }
 
 pub fn write_line(line: impl AsRef<str>) {

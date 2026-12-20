@@ -4,7 +4,7 @@ use serde::{Serialize, Deserialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use rand::Rng;
+use rand::RngExt;
 
 /// Configuration for retry behavior
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -71,8 +71,8 @@ pub fn calculate_delay(attempt: usize, config: &RetryConfig) -> Duration {
     
     // Add jitter to prevent thundering herd
     let jitter_range = delay_ms * config.jitter;
-    let mut rng = rand::thread_rng();
-    let jitter: f64 = rng.gen_range(-jitter_range..jitter_range);
+    let mut rng = rand::rng();
+    let jitter: f64 = rng.random_range(-jitter_range..jitter_range);
     
     let final_delay_ms = (delay_ms + jitter).max(0.0) as u64;
     

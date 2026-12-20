@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from "motion/react"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table"
 import { ArrowDown, ArrowUp, Clock, File, FileArchive, FileText, FolderOpen, Image, Music, Video } from "lucide-react"
 import { Checkbox } from "./ui/checkbox"
+import { invoke } from "@tauri-apps/api/core"
 import type { FileItem } from "../lib/file-types"
 import { formatDate, formatRemaining, formatSize, formatSpeed } from "../lib/formatters"
 
@@ -417,17 +418,15 @@ function SystemFileIcon({ filename, fallbackType }: { filename: string, fallback
     // Default folders/unknown might not have extensions, so we handle them specially
     if (ext === 'unknown') return
 
-    import('@tauri-apps/api/core').then(({ invoke }) => {
-      invoke<string>('get_file_icon', { ext })
-        .then(base64Str => {
-          iconCache[ext] = base64Str
-          setIconStr(base64Str)
-        })
-        .catch(err => {
-          // Keep fallback
-          console.warn('Failed to load system icon for ext', ext, err)
-        })
-    })
+    invoke<string>('get_file_icon', { ext })
+      .then(base64Str => {
+        iconCache[ext] = base64Str
+        setIconStr(base64Str)
+      })
+      .catch(err => {
+        // Keep fallback
+        console.warn('Failed to load system icon for ext', ext, err)
+      })
   }, [filename])
 
   if (iconStr) {

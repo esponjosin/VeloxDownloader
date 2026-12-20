@@ -1,6 +1,6 @@
 [package]
 name = "velox-installer"
-version = "0.3.1"
+version = "0.3.2"
 edition = "2021"
 description = "Velox Downloader Installer"
 license = "AGPL-3.0-only"
@@ -13,28 +13,32 @@ tauri = { version = "2", features = [] }
 tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util", "sync", "time", "process"] }
 futures-util = "0.3"
-sha2 = "0.10"
+sha2 = "0.11"
 hex = "0.4"
-base64 = "0.22"
-minisign-verify = "0.2"
+base64 = "0.23"
+minisign-verify = "0.3"
 semver = "1"
 tar = "0.4"
-zstd = "0.13"
-sysinfo = "0.30"
-dirs = "5"
+zstd = "0.14"
+sysinfo = "0.40"
+dirs = "7"
 anyhow = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 
 [target.'cfg(windows)'.dependencies]
-winreg = "0.52"
+winreg = "0.56"
 mslnk = "0.1"
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+[profile.dev]
+incremental = true
+debug = "line-tables-only"
 
 [profile.release]
 codegen-units = 1

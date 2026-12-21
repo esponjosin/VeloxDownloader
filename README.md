@@ -48,13 +48,37 @@ chmod +x velox-downloader-setup-linux-x64
 
 The app installs to `~/.local/share/velox-downloader`, creates `~/.local/share/applications/velox-downloader.desktop` and an optional desktop shortcut.
 
-Runtime dependencies (Debian/Ubuntu):
+Runtime dependencies by distro family:
 
-```bash
-sudo apt install libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1
-```
+- **Debian / Ubuntu / Mint / Pop!_OS:**
 
-The installer displays this command if any required library is missing.
+  ```bash
+  sudo apt install libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1
+  ```
+
+  On Ubuntu 24.04+ / Debian 13+ (t64 transition), use `libgtk-3-0t64` instead of `libgtk-3-0`.
+
+- **Arch / Manjaro / EndeavourOS:**
+
+  ```bash
+  sudo pacman -S webkit2gtk-4.1 gtk3 libayatana-appindicator
+  ```
+
+- **Fedora / Nobara:**
+
+  ```bash
+  sudo dnf install webkit2gtk4.1 gtk3 libayatana-appindicator-gtk3
+  ```
+
+  On RHEL/CentOS/Rocky/Alma, enable EPEL first if the appindicator package is not found.
+
+- **openSUSE (Tumbleweed / Leap):**
+
+  ```bash
+  sudo zypper install libwebkit2gtk-4_1-0 gtk3 libayatana-appindicator3-1
+  ```
+
+The installer displays the Debian/Ubuntu command if any required library is missing.
 
 ### Upgrading from v0.1.0 (old NSIS installer)
 

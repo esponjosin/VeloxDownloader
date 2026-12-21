@@ -1,0 +1,280 @@
+---
+import Base from '../layouts/Base.astro';
+import Nav from '../components/Nav.astro';
+import Footer from '../components/Footer.astro';
+import PipelineDemo from '../components/PipelineDemo.tsx';
+import Speedometer from '../components/Speedometer.tsx';
+import HostMarquee from '../components/HostMarquee.tsx';
+import {
+  ChunkRace,
+  SpeedLimitDemo,
+  ResumeDemo,
+  RecoveryDemo,
+  QueuesDemo,
+  PathVarsDemo,
+  HostsDemo,
+} from '../components/FeatureDemos.tsx';
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const repo = 'https://github.com/esponjosin/VeloxDownloader';
+const releases = `${repo}/releases/latest/download`;
+---
+
+<Base>
+  <Nav />
+
+  <main>
+    <!-- HERO -->
+    <section class="relative isolate overflow-hidden">
+      <div aria-hidden="true" class="pointer-events-none absolute inset-0 -z-10">
+        <div class="bg-grid absolute inset-0 opacity-70"></div>
+        <div class="absolute -top-40 right-[-10%] h-[520px] w-[720px] rounded-full bg-[radial-gradient(closest-side,rgba(0,229,255,0.10),transparent)]"></div>
+        <div class="absolute -top-24 left-[-15%] h-[420px] w-[560px] rounded-full bg-[radial-gradient(closest-side,rgba(124,58,237,0.10),transparent)]"></div>
+      </div>
+
+      <div class="mx-auto max-w-6xl px-5 pt-14 md:pt-20 pb-12 md:pb-16">
+        <div class="grid grid-cols-1 lg:grid-cols-[1.04fr_1fr] gap-10 items-center">
+          <div>
+            <span class="eyebrow">open source · Windows &amp; Linux</span>
+            <h1 class="mt-6 text-4xl md:text-5xl xl:text-[3.25rem] font-semibold tracking-tight leading-[1.05] text-balance">
+              Your browser starts it.<br />
+              Velox finishes it fast.
+            </h1>
+            <p class="mt-6 text-lg text-muted max-w-xl text-pretty">
+              An open-source download manager built with <strong class="text-ink font-medium">Rust</strong> and
+              <strong class="text-ink font-medium"> Tauri 2</strong>. It captures downloads from your browser, splits them into
+              parallel chunks, and resumes exactly where it left off — even after a reboot.
+            </p>
+            <div class="mt-8 flex flex-wrap gap-2.5">
+              <a href={`${releases}/velox-downloader-setup-windows-x64.exe`} class="btn-primary group !px-5">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3V5.5Zm0 13 7.5 1.1v-7H3v5.9Zm8.5 1.3L21 21V12.5h-9.5v7.3Zm0-15.6v7.3H21V3l-9.5 1.2Z"/></svg>
+                Download for Windows
+                <span class="w-6 h-6 rounded-full bg-black/10 grid place-items-center transition-transform duration-300 group-hover:translate-y-0.5">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4v14m0 0-6-6m6 6 6-6"/></svg>
+                </span>
+              </a>
+              <a href={`${releases}/velox-downloader-setup-linux-x64`} class="btn-ghost !px-4">Linux (x64)</a>
+              <a href={repo} target="_blank" rel="noopener" class="btn-ghost !px-4">View source</a>
+            </div>
+            <div class="mt-7 flex flex-wrap gap-2 label">
+              <span class="border border-line rounded-full px-3 py-1">Rust engine</span>
+              <span class="border border-line rounded-full px-3 py-1">Tauri 2</span>
+              <span class="border border-line rounded-full px-3 py-1">React + TS</span>
+              <span class="border border-line rounded-full px-3 py-1">AGPL-3.0</span>
+            </div>
+          </div>
+
+          <div class="panel panel-glow p-5 md:p-7">
+            <div class="flex items-center justify-between mb-4">
+              <span class="label">live data flow</span>
+              <span class="mono text-xs text-primary flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-primary pulse-dot inline-block"></span>capturing</span>
+            </div>
+            <PipelineDemo client:load />
+            <div class="mt-5 pt-5 border-t border-line flex flex-wrap items-center justify-between gap-5">
+              <Speedometer client:load />
+              <div class="mono text-xs text-muted space-y-1.5">
+                <div>chunks <span class="text-ink">8</span> · range <span class="text-ink">HTTP</span></div>
+                <div>resume <span class="text-primary">checkpoint</span></div>
+                <div>updates <span class="text-ink">minisign</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- HOW -->
+    <section id="how" class="mx-auto max-w-6xl px-5 py-20 md:py-24">
+      <div data-reveal>
+        <span class="eyebrow">how it works</span>
+        <h2 class="mt-5 text-3xl md:text-4xl font-semibold tracking-tight">From click to disk, without the wait</h2>
+      </div>
+      <div class="mt-10 space-y-2">
+        <div class="grid grid-cols-1 md:grid-cols-[250px_1fr] gap-4 md:gap-10 items-start rounded-2xl p-5 -mx-5 transition-colors hover:bg-white/[0.015]" data-reveal>
+          <div class="flex items-center gap-3.5">
+            <span class="icon-chip">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 4v3M5.5 6.5l2 2M3 11h3" /><path d="M9 9l11 4-4.3 1.4L14 19 9 9Z" /></svg>
+            </span>
+            <h3 class="text-lg font-semibold">Capture</h3>
+          </div>
+          <p class="text-muted text-lg leading-relaxed max-w-2xl md:pt-1.5">The browser extension hands the download to Velox over native messaging — with cookies and referrer intact, so authenticated and CDN links keep working.</p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-[250px_1fr] gap-4 md:gap-10 items-start rounded-2xl p-5 -mx-5 transition-colors hover:bg-white/[0.015]" data-reveal>
+          <div class="flex items-center gap-3.5">
+            <span class="icon-chip">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M15.5 8.5l-2 5-5 2 2-5 5-2Z" /></svg>
+            </span>
+            <h3 class="text-lg font-semibold">Probe &amp; route</h3>
+          </div>
+          <p class="text-muted text-lg leading-relaxed max-w-2xl md:pt-1.5">Velox probes the URL, detects anti-bot pages, checks Range support and resolves file-hosting landing pages into direct links before a single byte is wasted.</p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-[250px_1fr] gap-4 md:gap-10 items-start rounded-2xl p-5 -mx-5 transition-colors hover:bg-white/[0.015]" data-reveal>
+          <div class="flex items-center gap-3.5">
+            <span class="icon-chip">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v11m0 0-4-4m4 4 4-4" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>
+            </span>
+            <h3 class="text-lg font-semibold">Download &amp; resume</h3>
+          </div>
+          <p class="text-muted text-lg leading-relaxed max-w-2xl md:pt-1.5">Up to 8 chunks download in parallel with per-host strategies and token-bucket speed limits. Checkpoints persist progress, so a restart never costs you the download.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- FEATURES -->
+    <section id="features" class="mx-auto max-w-6xl px-5 py-20 md:py-24">
+      <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4" data-reveal>
+        <div>
+          <span class="eyebrow">features</span>
+          <h2 class="mt-5 text-3xl md:text-4xl font-semibold tracking-tight">Built to move data</h2>
+        </div>
+        <p class="text-muted max-w-md md:text-right">Every detail tuned for throughput — from the first range request to the last byte on disk.</p>
+      </div>
+
+      <div class="mt-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div class="panel lift p-1.5 md:col-span-2" data-reveal>
+          <div class="feature">
+            <h3 class="text-lg font-semibold">Parallel chunked downloads</h3>
+            <p class="text-sm text-muted mt-1">One connection leaves bandwidth on the table. Velox saturates the link with concurrent Range requests.</p>
+            <div class="mt-auto pt-6"><ChunkRace client:visible /></div>
+          </div>
+        </div>
+
+        <div class="panel lift p-1.5" data-reveal>
+          <div class="feature">
+            <h3 class="text-lg font-semibold">Speed limiting</h3>
+            <p class="text-sm text-muted mt-1">Keep the network usable while big files fly. Drag the throttle to feel it.</p>
+            <div class="mt-auto pt-6"><SpeedLimitDemo client:visible /></div>
+          </div>
+        </div>
+
+        <div class="panel lift p-1.5" data-reveal>
+          <div class="feature">
+            <h3 class="text-lg font-semibold">Checkpoint resume</h3>
+            <p class="text-sm text-muted mt-1">Survive restarts and reboots — Velox picks up from the last saved checkpoint.</p>
+            <div class="mt-auto pt-6"><ResumeDemo client:visible /></div>
+          </div>
+        </div>
+
+        <div class="panel lift p-1.5" data-reveal>
+          <div class="feature">
+            <h3 class="text-lg font-semibold">CDN link recovery</h3>
+            <p class="text-sm text-muted mt-1">Expired share links get resolved back to a working direct download.</p>
+            <div class="mt-auto pt-6"><RecoveryDemo client:visible /></div>
+          </div>
+        </div>
+
+        <div class="panel lift p-1.5" data-reveal>
+          <div class="feature">
+            <h3 class="text-lg font-semibold">Smart queues</h3>
+            <p class="text-sm text-muted mt-1">Named queues with intelligent concurrency keep batches orderly.</p>
+            <div class="mt-auto pt-6"><QueuesDemo client:visible /></div>
+          </div>
+        </div>
+
+        <div class="panel lift p-1.5 md:col-span-2" data-reveal>
+          <div class="feature">
+            <h3 class="text-lg font-semibold">Path variables</h3>
+            <p class="text-sm text-muted mt-1">Route files into folders automatically using the date, domain or content type.</p>
+            <div class="mt-auto pt-6"><PathVarsDemo client:visible /></div>
+          </div>
+        </div>
+
+        <div class="panel lift p-1.5" data-reveal>
+          <div class="feature">
+            <h3 class="text-lg font-semibold">Per-host strategies</h3>
+            <p class="text-sm text-muted mt-1">Timeouts, chunk counts and User-Agent adapt to each host automatically.</p>
+            <div class="mt-auto pt-6"><HostsDemo client:visible /></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BROWSERS -->
+    <section id="browsers" class="mx-auto max-w-6xl px-5 py-20 md:py-24">
+      <div class="panel relative overflow-hidden p-8 md:p-12" data-reveal>
+        <div aria-hidden="true" class="pointer-events-none absolute -top-32 right-[-10%] h-[360px] w-[520px] rounded-full bg-[radial-gradient(closest-side,rgba(0,229,255,0.08),transparent)]"></div>
+        <span class="eyebrow relative">browsers</span>
+        <h2 class="relative mt-5 text-3xl md:text-4xl font-semibold tracking-tight">Works with your browser</h2>
+        <p class="relative mt-4 text-muted text-lg max-w-2xl">Chrome, Chromium, Edge, Brave and Firefox extensions capture downloads through a persistent native-messaging channel — with auto-reconnect and cookie capture for auth walls.</p>
+        <div class="relative mt-8 flex flex-wrap gap-2.5">
+          {['Chrome', 'Chromium', 'Edge', 'Brave', 'Firefox'].map((b) => (
+            <span class="inline-flex items-center gap-2 border border-line rounded-full pl-3 pr-4 py-2 text-sm font-medium bg-surface-2/80 hover:border-white/15 transition-colors">
+              <span class="w-1.5 h-1.5 rounded-full bg-primary"></span>{b}
+            </span>
+          ))}
+        </div>
+        <div class="relative mt-8">
+          <HostMarquee client:visible />
+        </div>
+        <p class="relative mt-6 text-sm text-muted">
+          For reliable capture, turn off your browser's “ask where to save each file” dialog. Firefox users should disable “Always ask you where to save files”. <a href={`${repo}/blob/master/README.md#install-the-browser-extension`} target="_blank" rel="noopener" class="text-primary hover:underline underline-offset-4 whitespace-nowrap">Setup instructions →</a>
+        </p>
+      </div>
+    </section>
+
+    <!-- OPEN SOURCE -->
+    <section class="mx-auto max-w-6xl px-5 py-20 md:py-24">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-10 items-center">
+        <div data-reveal>
+          <span class="eyebrow">open source</span>
+          <h2 class="mt-5 text-3xl md:text-4xl font-semibold tracking-tight">Open source. No account. No ads.</h2>
+          <p class="mt-5 text-muted text-lg">Velox is AGPL-3.0 licensed and developed in the open. Updates are signed with minisign and verified before they ever touch your install.</p>
+          <a href={repo} target="_blank" rel="noopener" class="btn-ghost group mt-7">
+            Star on GitHub
+            <span class="w-6 h-6 rounded-full bg-white/[0.06] grid place-items-center transition-transform duration-300 group-hover:translate-x-0.5">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14m0 0-6-6m6 6-6 6" /></svg>
+            </span>
+          </a>
+        </div>
+        <div class="panel lift p-1.5" data-reveal>
+          <div class="rounded-[11px] bg-[#050608] border border-white/[0.04] overflow-hidden">
+            <div class="flex items-center gap-1.5 px-4 py-3 border-b border-line">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#ff5f57]/70"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-[#febc2e]/70"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-[#28c840]/70"></span>
+              <span class="mono text-[10px] text-muted ml-2">velox — stack</span>
+            </div>
+            <div class="p-5 mono text-sm space-y-3">
+              <div class="flex justify-between gap-4"><span class="text-muted">engine</span><span class="text-ink text-right">Rust · tokio · reqwest</span></div>
+              <div class="flex justify-between gap-4"><span class="text-muted">shell</span><span class="text-ink text-right">Tauri 2</span></div>
+              <div class="flex justify-between gap-4"><span class="text-muted">ui</span><span class="text-ink text-right">React · TypeScript · Tailwind</span></div>
+              <div class="flex justify-between gap-4"><span class="text-muted">license</span><span class="text-ink text-right">AGPL-3.0-only</span></div>
+              <div class="flex justify-between gap-4"><span class="text-muted">platforms</span><span class="text-ink text-right">Windows · Linux x64</span></div>
+            </div>
+            <div class="px-5 py-3.5 border-t border-line flex items-center gap-2 mono text-xs">
+              <span class="text-primary">$</span>
+              <span class="text-muted">cargo tauri build</span>
+              <span class="caret inline-block w-1.5 h-3.5 bg-ink/70 align-middle"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DOWNLOAD -->
+    <section id="download" class="mx-auto max-w-6xl px-5 py-24 md:py-28">
+      <div class="panel panel-glow relative overflow-hidden p-10 md:p-16 text-center" data-reveal>
+        <div class="cta-glow" aria-hidden="true"></div>
+        <span class="eyebrow relative">get started</span>
+        <h2 class="relative mt-5 text-3xl md:text-5xl font-semibold tracking-tight text-balance">Take back your downloads</h2>
+        <p class="relative mt-5 text-muted text-lg max-w-xl mx-auto">Free, open source, and ready in under a minute. Grab the installer for your platform and add the browser extension.</p>
+        <div class="relative mt-9 flex flex-wrap justify-center gap-3">
+          <a href={`${releases}/velox-downloader-setup-windows-x64.exe`} class="btn-primary group">
+            Download for Windows
+            <span class="w-6 h-6 rounded-full bg-black/10 grid place-items-center transition-transform duration-300 group-hover:translate-y-0.5">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4v14m0 0-6-6m6 6 6-6" /></svg>
+            </span>
+          </a>
+          <a href={`${releases}/velox-downloader-setup-linux-x64`} class="btn-ghost">Linux installer</a>
+        </div>
+        <div class="relative mt-6 flex flex-wrap justify-center gap-5 text-sm text-muted">
+          <a href={`${releases}/chrome-extension.zip`} class="hover:text-primary transition-colors underline-offset-4 hover:underline">Chrome extension</a>
+          <a href={`${releases}/firefox-extension.zip`} class="hover:text-primary transition-colors underline-offset-4 hover:underline">Firefox extension</a>
+          <a href={`${repo}/releases`} target="_blank" rel="noopener" class="hover:text-primary transition-colors underline-offset-4 hover:underline">All releases</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <Footer />
+</Base>

@@ -1,6 +1,15 @@
 # Velox Downloader
 
-**Velox Downloader** is a desktop download manager with browser extension integration for Chrome, Firefox, and Edge. It captures downloads from your browser and processes them with parallel chunked downloading, speed control, queues, CDN link recovery, and resume-after-restart via checkpoints.
+**Velox Downloader** (by [esponjosin](https://github.com/esponjosin), [github.com/esponjosin/VeloxDownloader](https://github.com/esponjosin/VeloxDownloader)) is an open-source desktop download manager for Windows and Linux (x64), built with **Rust**, **Tauri 2**, **React**, and **TypeScript**. Its Rust download engine captures browser downloads via native messaging from **Chrome, Chromium, Edge, Brave, and Firefox** extensions and processes them with parallel HTTP Range chunks, token-bucket speed limits, queues, CDN link recovery, and checkpoint-based resume after restarts.
+
+---
+
+## Quick FAQ
+
+- **What is Velox Downloader?** A cross-platform desktop download manager for Windows and Linux (x64) with companion browser extensions.
+- **Which browsers does it support?** Chrome, Chromium, Edge, Brave, and Firefox, via native messaging extensions.
+- **Does it resume after a reboot?** Yes. Checkpoint-based auto-resume preserves progress across app restarts and system reboots.
+- **Is it free and open source?** Yes. It is licensed under the GNU Affero General Public License v3.0 (AGPL-3.0-only).
 
 ---
 
@@ -9,15 +18,15 @@
 | Feature | Description |
 |---------|-------------|
 | **Parallel Chunked Downloads** | Files are split into configurable chunks (8 by default) downloaded in parallel via HTTP Range requests for maximum speed |
-| **Browser Integration** | Chrome, Firefox, and Edge extensions capture downloads via native messaging and forward them to the desktop app |
+| **Browser Integration** | Chrome, Chromium, Edge, Brave, and Firefox extensions capture downloads via native messaging and forward them to the desktop app |
 | **Speed Limiting** | Per-download and global speed limits using a token bucket rate limiter, with configurable presets |
 | **Queues** | Organize downloads into named queues with intelligent concurrency |
 | **Auto-Resume** | Checkpoint-based resume allows continuing downloads after app restart or system reboot |
 | **CDN Link Recovery** | Auto-resolves file-hosting landing pages (gofile.io, Dropbox, Google Drive, Pixeldrain, MediaFire, 1fichier) to direct download links |
 | **Deep URL Probe** | Validates content, detects anti-bot pages, checks Range support, extracts filename/ETag/metadata before downloading |
 | **Taskbar Progress** | Windows taskbar progress bar shows aggregated progress of all active downloads |
-| **Tray Menu** | System tray with Show/Hide, Settings, Check for Updates, and Quit |
-| **Built-in Installer & Auto-Update** | Lightweight Tauri 2 installer downloads signed release packages from GitHub Releases; updates are downloaded in the background and applied on restart |
+| **Tray Menu** | System tray with Show/Hide, Settings, Check for updates, and Quit |
+| **Built-in Installer & Auto-Update** | Standalone Tauri 2 installer installs minisign-verified release packages from GitHub Releases; the Rust app downloads updates in the background and applies them on restart |
 | **Path Variables** | Save paths support variables: `%date%`, `%year%`, `%month%`, `%day%`, `%content_type%`, `%domain%` |
 | **Per-Host Strategies** | Download behavior (timeouts, compression, chunk counts, User-Agent) adapts per host |
 | **English / Spanish UI** | Full localization for the desktop app and browser extensions |
@@ -107,7 +116,7 @@ After installing the desktop app:
 
 Updates use signed release metadata instead of the GitHub API:
 
-1. The app checks `releases/latest/download/manifest.json` at startup and every 6 hours (and from the tray menu **Buscar actualizaciones**).
+1. The app checks `releases/latest/download/manifest.json` at startup and every 6 hours (and from the tray menu **Check for updates**; **Buscar actualizaciones** in the Spanish UI).
 2. The manifest signature (minisign) is verified **before** parsing; package URLs and SHA256 hashes come only from the signed manifest.
 3. The matching `.tar.zst` package is downloaded in the background to the user cache and its SHA256 is verified.
 4. The UI shows **"Update ready — restart to apply"**. The user can apply it from **Settings → Updates**, from the tray, or automatically on quit if **"Apply updates on close"** is enabled.

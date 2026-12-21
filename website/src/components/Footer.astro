@@ -1,0 +1,17 @@
+---
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const year = new Date().getFullYear();
+---
+<footer class="border-t border-line mt-24">
+  <div class="mx-auto max-w-6xl px-5 py-10 flex flex-col md:flex-row items-center justify-between gap-5 text-sm text-muted">
+    <div class="flex items-center gap-2.5">
+      <img src={`${base}icon.png`} alt="" width="22" height="22" class="rounded" />
+      <span>Velox Downloader · AGPL-3.0 · {year}</span>
+    </div>
+    <div class="flex items-center gap-6">
+      <a href="https://github.com/esponjosin/VeloxDownloader" target="_blank" rel="noopener" class="hover:text-ink transition-colors">GitHub</a>
+      <a href="https://github.com/esponjosin/VeloxDownloader/releases" target="_blank" rel="noopener" class="hover:text-ink transition-colors">Releases</a>
+      <a href="https://github.com/esponjosin/VeloxDownloader/issues" target="_blank" rel="noopener" class="hover:text-ink transition-colors">Issues</a>
+    </div>
+  </div>
+</footer>

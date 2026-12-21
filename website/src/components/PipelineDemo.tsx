@@ -1,4 +1,5 @@
 import { motion, useReducedMotion } from 'motion/react';
+import { copy, type Lang } from '../i18n';
 
 type Pt = { x: number; y: number };
 
@@ -34,8 +35,9 @@ function Node({ x, y, w, h, title, sub, delay, active }: { x: number; y: number;
   );
 }
 
-export default function PipelineDemo() {
+export default function PipelineDemo({ lang }: { lang: Lang }) {
   const reduce = useReducedMotion();
+  const t = copy[lang].pipeline;
   const line = (d: string, delay: number, active = false) => (
     <motion.path
       d={d}
@@ -49,7 +51,7 @@ export default function PipelineDemo() {
   );
 
   return (
-    <svg viewBox="0 0 680 240" role="img" aria-label="Animated data flow from browser through the Velox engine into parallel chunks and disk" className="w-full h-auto">
+    <svg viewBox="0 0 680 240" role="img" aria-label={t.aria} className="w-full h-auto">
       {line(`M ${BROWSER_OUT.x} ${BROWSER_OUT.y} H ${ENGINE_IN.x}`, 0.05, true)}
       {chunkYs.map((y, i) => line(`M ${ENGINE_OUT.x} 120 L ${CHUNK_X} ${y + 7}`, 0.1 + i * 0.03, true))}
       {chunkYs.map((y, i) => line(`M ${CHUNK_X + CHUNK_W} ${y + 7} L ${DISK_IN.x} 120`, 0.2 + i * 0.03))}
@@ -63,8 +65,8 @@ export default function PipelineDemo() {
         <Packet key={`out-${i}`} from={{ x: CHUNK_X + CHUNK_W, y: y + 7 }} to={DISK_IN} delay={0.75 + i * 0.12} duration={0.9} />
       ))}
 
-      <Node x={8} y={85} w={120} h={70} title="Browser" sub="extension" delay={0.05} />
-      <Node x={ENGINE_IN.x} y={65} w={140} h={110} title="Velox" sub="Rust engine" delay={0.12} active />
+      <Node x={8} y={85} w={120} h={70} title={t.browser} sub={t.extension} delay={0.05} />
+      <Node x={ENGINE_IN.x} y={65} w={140} h={110} title={t.engine} sub={t.engineSub} delay={0.12} active />
       {chunkYs.map((y, i) => (
         <motion.g key={`chunk-${i}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.18 + i * 0.03, duration: 0.35 }}>
           <rect x={CHUNK_X} y={y} width={CHUNK_W} height={14} rx={4} fill="#10121a" stroke="rgba(255,255,255,0.13)" />
@@ -80,7 +82,7 @@ export default function PipelineDemo() {
           />
         </motion.g>
       ))}
-      <Node x={DISK_IN.x} y={85} w={110} h={70} title="Disk" sub="resume" delay={0.2} />
+      <Node x={DISK_IN.x} y={85} w={110} h={70} title={t.disk} sub={t.resume} delay={0.2} />
     </svg>
   );
 }

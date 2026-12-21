@@ -1,4 +1,5 @@
 import { motion, useReducedMotion } from 'motion/react';
+import { copy, type Lang } from '../i18n';
 
 const hosts = ['gofile.io', 'Dropbox', 'Google Drive', 'Pixeldrain', 'MediaFire', '1fichier'];
 
@@ -11,11 +12,11 @@ function Pill({ host }: { host: string }) {
   );
 }
 
-export default function HostMarquee() {
+export default function HostMarquee({ lang }: { lang: Lang }) {
   const reduce = useReducedMotion();
   const row = [...hosts, ...hosts];
   return (
-    <div className="relative overflow-hidden py-3" aria-label="Supported file hosts">
+    <div className="relative overflow-hidden py-3" aria-label={copy[lang].browsers.hostsAria}>
       <div className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-surface to-transparent z-10" />
       <div className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-surface to-transparent z-10" />
       {reduce ? (

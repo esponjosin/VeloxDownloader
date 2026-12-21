@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
+import { copy, type Lang } from '../i18n';
 
 const ARC_LEN = Math.PI * 50;
 const NEEDLE = 38;
 
-export default function Speedometer() {
+export default function Speedometer({ lang }: { lang: Lang }) {
   const reduce = useReducedMotion();
+  const t = copy[lang].speedometer;
   const speed = useMotionValue(64);
   const rounded = useTransform(speed, (v) => Math.round(v));
   const angle = useTransform(speed, [0, 160], [-90, 90]);
@@ -52,7 +54,7 @@ export default function Speedometer() {
         <div className="mono text-3xl font-semibold text-ink leading-none">
           {display}<span className="text-sm text-muted ml-1">MB/s</span>
         </div>
-        <div className="label mt-1">live throughput</div>
+        <div className="label mt-1">{t.live}</div>
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, motionValue, useAnimationFrame, useMotionValue, useReducedMotion, useTransform, type MotionValue } from 'motion/react';
+import { copy, type Lang } from '../i18n';
 
 type Tone = 'muted' | 'cyan' | 'accent' | 'danger';
 
@@ -77,7 +78,8 @@ function Chunk({ fill, index }: { fill: MotionValue<number>; index: number }) {
   );
 }
 
-export function ChunkRace() {
+export function ChunkRace({ lang }: { lang: Lang }) {
+  const t = copy[lang].demos;
   const fills = useMvArray(CHUNKS);
   const progress = useMotionValue(0);
   const pct = useTransform(progress, (v) => v * 100);
@@ -186,17 +188,17 @@ export function ChunkRace() {
             </span>
             <div className="min-w-0">
               <div className="text-sm font-medium truncate">ubuntu-24.04.2-desktop.iso</div>
-              <div className="mono text-[10px] text-muted mt-0.5">5.7 GB<span className="hidden sm:inline"> · range requests</span></div>
+              <div className="mono text-[10px] text-muted mt-0.5">5.7 GB<span className="hidden sm:inline"> · {t.chunk.range}</span></div>
             </div>
           </div>
           <div className="text-right shrink-0">
             <div className="mono text-2xl font-semibold leading-none"><Num value={pct} suffix="%" /></div>
-            <div className="mt-2 flex justify-end"><StatusChip label={phase} tone={tone} /></div>
+            <div className="mt-2 flex justify-end"><StatusChip label={t.status[phase]} tone={tone} /></div>
           </div>
         </div>
 
         <div className="flex items-center justify-between label mb-2">
-          <span>velox · 8 parallel chunks</span>
+          <span>{t.chunk.parallel}</span>
           <span className="mono text-primary normal-case tracking-normal text-[11px]"><Num value={speed} /> MB/s</span>
         </div>
         <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden mb-3">
@@ -211,8 +213,8 @@ export function ChunkRace() {
 
         <div className="pt-3 border-t border-line">
           <div className="flex items-center justify-between label mb-2">
-            <span>browser · 1 stream</span>
-            <span className="mono normal-case tracking-normal text-[11px] text-muted">17%<span className="hidden sm:inline"> · single stream</span></span>
+            <span>{t.chunk.browser}</span>
+            <span className="mono normal-case tracking-normal text-[11px] text-muted">17%<span className="hidden sm:inline"> · {t.chunk.single}</span></span>
           </div>
           <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
             <motion.div className="h-full w-full origin-left rounded-full bg-white/25" style={{ scaleX: browser }} />
@@ -228,7 +230,8 @@ export function ChunkRace() {
 const LIMIT_MIN = 5;
 const LIMIT_MAX = 100;
 
-export function SpeedLimitDemo() {
+export function SpeedLimitDemo({ lang }: { lang: Lang }) {
+  const t = copy[lang].demos;
   const [limit, setLimit] = useState(40);
   const actual = useMotionValue(38.5);
   const live = useTransform(actual, (v) => v / LIMIT_MAX);
@@ -243,22 +246,22 @@ export function SpeedLimitDemo() {
   }, [reduce, limit, actual]);
 
   const pct = ((limit - LIMIT_MIN) / (LIMIT_MAX - LIMIT_MIN)) * 100;
-  const mode = limit <= 20 ? 'gentle' : limit <= 60 ? 'balanced' : 'full throttle';
+  const mode = limit <= 20 ? 'gentle' : limit <= 60 ? 'balanced' : 'fullThrottle';
 
   return (
     <div className="stage">
       <div className="flex items-end justify-between mb-4">
         <div>
-          <div className="label mb-1.5">speed limit</div>
+          <div className="label mb-1.5">{t.speed.limit}</div>
           <div className="mono text-4xl font-semibold leading-none">
             {limit}<span className="text-sm text-muted ml-1.5">MB/s</span>
           </div>
         </div>
-        <span className="mono text-[10px] px-2.5 py-1.5 rounded-full border border-line bg-white/[0.02] text-muted">{mode}</span>
+        <span className="mono text-[10px] px-2.5 py-1.5 rounded-full border border-line bg-white/[0.02] text-muted">{t.speed.modes[mode]}</span>
       </div>
 
       <div className="flex items-center justify-between label mb-2">
-        <span>live throughput</span>
+        <span>{t.speed.live}</span>
         <span className="mono normal-case tracking-normal text-[11px] text-primary"><Num value={actual} /> MB/s</span>
       </div>
       <div className="relative h-2 rounded-full bg-white/[0.06] overflow-hidden mb-5">
@@ -285,7 +288,7 @@ export function SpeedLimitDemo() {
           step={1}
           value={limit}
           onChange={(e) => setLimit(Number(e.target.value))}
-          aria-label="Speed limit in megabytes per second"
+          aria-label={t.speed.ariaRange}
           className="absolute inset-0 w-full h-full opacity-0 cursor-grab active:cursor-grabbing"
         />
       </div>
@@ -295,7 +298,7 @@ export function SpeedLimitDemo() {
             key={v}
             type="button"
             onClick={() => setLimit(v)}
-            aria-label={`Set limit to ${v} MB/s`}
+            aria-label={t.speed.ariaSet(v)}
             className={`absolute -translate-x-1/2 mono text-[9px] transition-colors hover:text-primary ${limit === v ? 'text-primary' : 'text-muted'}`}
             style={{ left: `${((v - LIMIT_MIN) / (LIMIT_MAX - LIMIT_MIN)) * 100}%` }}
           >
@@ -304,8 +307,8 @@ export function SpeedLimitDemo() {
         ))}
       </div>
       <div className="mt-4 pt-3 border-t border-line flex items-center justify-between gap-3">
-        <span className="mono text-[10px] text-muted">token bucket · 8 chunks</span>
-        <span className="mono text-[10px] text-muted">applies live</span>
+        <span className="mono text-[10px] text-muted">{t.speed.token}</span>
+        <span className="mono text-[10px] text-muted">{t.speed.applies}</span>
       </div>
     </div>
   );
@@ -313,10 +316,11 @@ export function SpeedLimitDemo() {
 
 /* ---------- Checkpoint resume ---------- */
 
-type ResumePhase = 'downloading' | 'checkpoint saved' | 'app restarted' | 'resuming' | 'completed';
+type ResumePhase = 'downloading' | 'checkpoint' | 'restarted' | 'resuming' | 'completed';
 type ResumeState = 'downloading' | 'checkpoint' | 'restarted' | 'resuming' | 'completed' | 'reset' | 'fadein';
 
-export function ResumeDemo() {
+export function ResumeDemo({ lang }: { lang: Lang }) {
+  const t = copy[lang].demos;
   const progress = useMotionValue(0);
   const pct = useTransform(progress, (v) => v * 100);
   const fillDim = useMotionValue(1);
@@ -340,7 +344,7 @@ export function ResumeDemo() {
         if (s.p >= 0.62) {
           s.state = 'checkpoint';
           s.elapsed = 0;
-          setPhase('checkpoint saved');
+          setPhase('checkpoint');
         }
         break;
       }
@@ -353,7 +357,7 @@ export function ResumeDemo() {
         if (e > 1.05) {
           s.state = 'restarted';
           s.elapsed = 0;
-          setPhase('app restarted');
+          setPhase('restarted');
           ringOpacity.set(0);
           marker.set(1);
         }
@@ -426,16 +430,16 @@ export function ResumeDemo() {
     markerOpacity.set(1);
     ringOpacity.set(0);
     inner.set(1);
-    setPhase('checkpoint saved');
+    setPhase('checkpoint');
   }, [reduce, progress, fillDim, marker, markerOpacity, ringOpacity, inner]);
 
-  const tone: Tone = phase === 'app restarted' ? 'accent' : phase === 'checkpoint saved' || phase === 'completed' ? 'cyan' : 'muted';
+  const tone: Tone = phase === 'restarted' ? 'accent' : phase === 'checkpoint' || phase === 'completed' ? 'cyan' : 'muted';
 
   return (
     <div className="stage">
       <motion.div style={{ opacity: inner }}>
         <div className="flex items-center justify-between mb-4">
-          <span className="label">progress</span>
+          <span className="label">{t.resume.progress}</span>
           <span className="mono text-sm text-primary"><Num value={pct} suffix="%" /></span>
         </div>
 
@@ -453,8 +457,8 @@ export function ResumeDemo() {
       </motion.div>
 
       <div className="mt-7 flex items-center justify-between gap-2">
-        <StatusChip label={phase} tone={tone} />
-        <span className="mono text-[10px] text-muted">resumes at 62%</span>
+        <StatusChip label={t.status[phase]} tone={tone} />
+        <span className="mono text-[10px] text-muted">{t.resume.resumesAt}</span>
       </div>
 
       <div className="mt-4 pt-3 border-t border-line flex items-center justify-between gap-3">
@@ -467,10 +471,10 @@ export function ResumeDemo() {
           </span>
           <div className="min-w-0">
             <div className="mono text-[10px] text-ink/85 truncate">checkpoint.velox</div>
-            <div className="mono text-[9px] text-muted">8 chunks · saved at 62%</div>
+            <div className="mono text-[9px] text-muted">{t.resume.savedAt}</div>
           </div>
         </div>
-        <span className="mono text-[10px] text-muted shrink-0">2.1 GB left</span>
+        <span className="mono text-[10px] text-muted shrink-0">{t.resume.left}</span>
       </div>
     </div>
   );
@@ -478,10 +482,11 @@ export function ResumeDemo() {
 
 /* ---------- CDN link recovery ---------- */
 
-type RecoveryPhase = 'link expired' | 'resolving' | 'link resolved' | 'retrying';
+type RecoveryPhase = 'expired' | 'resolving' | 'resolved' | 'retrying';
 type RecoveryState = 'expired' | 'resolving' | 'resolved' | 'retrying' | 'reset' | 'fadein';
 
-export function RecoveryDemo() {
+export function RecoveryDemo({ lang }: { lang: Lang }) {
+  const t = copy[lang].demos;
   const inner = useMotionValue(1);
   const expiredOp = useMotionValue(1);
   const scan = useMotionValue(0);
@@ -491,7 +496,7 @@ export function RecoveryDemo() {
   const resolvedY = useTransform(resolvedReveal, [0, 1], [8, 0]);
   const retry = useMotionValue(0);
   const dotY = useTransform(dot, [0, 1], [0, 28]);
-  const [phase, setPhase] = useState<RecoveryPhase>('link expired');
+  const [phase, setPhase] = useState<RecoveryPhase>('expired');
   const sim = useRef({ state: 'expired' as RecoveryState, elapsed: 0 });
 
   const reduce = useRaf((dt) => {
@@ -520,7 +525,7 @@ export function RecoveryDemo() {
           dotOp.set(0);
           s.state = 'resolved';
           s.elapsed = 0;
-          setPhase('link resolved');
+          setPhase('resolved');
         }
         break;
       }
@@ -552,7 +557,7 @@ export function RecoveryDemo() {
           retry.set(0);
           s.state = 'fadein';
           s.elapsed = 0;
-          setPhase('link expired');
+          setPhase('expired');
         }
         break;
       }
@@ -576,24 +581,24 @@ export function RecoveryDemo() {
     dotOp.set(0);
     resolvedReveal.set(1);
     retry.set(0);
-    setPhase('link resolved');
+    setPhase('resolved');
   }, [reduce, inner, expiredOp, scan, dotOp, resolvedReveal, retry]);
 
-  const tone: Tone = phase === 'link expired' ? 'danger' : phase === 'resolving' ? 'accent' : 'cyan';
+  const tone: Tone = phase === 'expired' ? 'danger' : phase === 'resolving' ? 'accent' : 'cyan';
 
   return (
     <div className="stage">
       <motion.div style={{ opacity: inner }}>
         <div className="flex items-center justify-between mb-4">
-          <span className="label">link recovery</span>
-          <StatusChip label={phase} tone={tone} />
+          <span className="label">{t.recovery.title}</span>
+          <StatusChip label={t.status[phase]} tone={tone} />
         </div>
 
         <motion.div style={{ opacity: expiredOp }} className="rounded-xl border border-danger/25 bg-danger/[0.05] p-3">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="mono text-[11px] text-ink/85 truncate">cdn.filehost.io/9f2a…/release.zip</div>
-              <div className="mono text-[10px] text-danger/85 mt-1">403 · link expired</div>
+              <div className="mono text-[10px] text-danger/85 mt-1">{t.recovery.expired}</div>
             </div>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ff334b" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
               <path d="M12 8v5m0 3.5v.01" />
@@ -617,7 +622,7 @@ export function RecoveryDemo() {
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="mono text-[11px] text-ink truncate">direct.filehost.io/release.zip</div>
-              <div className="mono text-[10px] text-primary/90 mt-1">200 OK · direct link resolved</div>
+              <div className="mono text-[10px] text-primary/90 mt-1">{t.recovery.resolved}</div>
             </div>
             <span className="w-6 h-6 shrink-0 rounded-full border border-primary/40 bg-primary/10 grid place-items-center text-primary">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -638,9 +643,9 @@ export function RecoveryDemo() {
 
 /* Active counts sum to BUSY_WORKERS so the header and rows can never disagree. */
 const QUEUE_ROWS = [
-  { name: 'isos', files: 3, active: 2 },
-  { name: 'datasets', files: 2, active: 0 },
-  { name: 'movies', files: 1, active: 0 },
+  { name: 0, files: 3, active: 2 },
+  { name: 1, files: 2, active: 0 },
+  { name: 2, files: 1, active: 0 },
 ];
 const TOTAL_WORKERS = QUEUE_ROWS.reduce((n, r) => n + r.active, 0);
 const BUSY_WORKERS = QUEUE_ROWS.reduce((n, r) => n + r.active, 0);
@@ -652,7 +657,8 @@ const QUEUE_BARS = QUEUE_ROWS.flatMap((row, rowIndex) =>
   })),
 );
 
-export function QueuesDemo() {
+export function QueuesDemo({ lang }: { lang: Lang }) {
+  const t = copy[lang].demos;
   const fills = useMvArray(QUEUE_BARS.length);
   const ops = useMvArray(QUEUE_BARS.length);
 
@@ -675,27 +681,28 @@ export function QueuesDemo() {
   return (
     <div className="stage">
       <div className="flex items-center justify-between mb-4">
-        <span className="label">workers</span>
+        <span className="label">{t.queues.workers}</span>
         <div className="flex items-center gap-1.5">
           {Array.from({ length: TOTAL_WORKERS }, (_, i) => (
             <span key={i} className={`w-5 h-1.5 rounded-full ${i < BUSY_WORKERS ? 'bg-primary' : 'bg-white/10'}`} />
           ))}
-          <span className="mono text-[10px] text-muted ml-1.5">{BUSY_WORKERS}/{TOTAL_WORKERS} busy</span>
+          <span className="mono text-[10px] text-muted ml-1.5">{t.queues.busy(BUSY_WORKERS, TOTAL_WORKERS)}</span>
         </div>
       </div>
       <div className="space-y-2">
         {QUEUE_ROWS.map((row, ri) => {
           const on = row.active > 0;
+          const name = t.queues.names[row.name];
           const rowBars = QUEUE_BARS.map((b, bi) => ({ ...b, bi })).filter((b) => b.rowIndex === ri);
           return (
             <div key={row.name} className="rounded-xl border border-line bg-white/[0.02] px-3 py-2.5 transition-colors hover:border-white/15">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
                   <span className={`w-1.5 h-1.5 rounded-full ${on ? 'bg-primary pulse-dot' : 'bg-white/20'}`} />
-                  <span className="text-sm font-medium">{row.name}</span>
-                  <span className="mono text-[10px] text-muted">{row.files} {row.files === 1 ? 'file' : 'files'}</span>
+                  <span className="text-sm font-medium">{name}</span>
+                  <span className="mono text-[10px] text-muted">{t.queues.files(row.files)}</span>
                 </div>
-                <span className={`mono text-[10px] ${on ? 'text-primary' : 'text-muted'}`}>{on ? `${row.active} active` : 'queued'}</span>
+                <span className={`mono text-[10px] ${on ? 'text-primary' : 'text-muted'}`}>{on ? t.queues.active(row.active) : t.queues.queued}</span>
               </div>
               {on ? (
                 <div className="flex gap-1.5">
@@ -731,7 +738,8 @@ const ROUTED_FILES = [
   { name: 'ubuntu-24.04.iso', folder: '/2026/12/21/downloads.example/apps' },
 ];
 
-export function PathVarsDemo() {
+export function PathVarsDemo({ lang }: { lang: Lang }) {
+  const t = copy[lang].demos;
   const reduce = useReducedMotion();
   const [active, setActive] = useState(0);
   const [hover, setHover] = useState<number | null>(null);
@@ -744,8 +752,8 @@ export function PathVarsDemo() {
   return (
     <div className="stage">
       <div className="flex items-center justify-between mb-3">
-        <span className="label">save path</span>
-        <span className="mono text-[10px] text-muted">template → resolved</span>
+        <span className="label">{t.paths.savePath}</span>
+        <span className="mono text-[10px] text-muted">{t.paths.template}</span>
       </div>
       <div className="mono text-[11px] text-muted/80 truncate mb-2.5">
         ~/Downloads/<span className="text-ink/60">%year%/%month%/%day%/%domain%/%content_type%</span>/
@@ -791,8 +799,8 @@ export function PathVarsDemo() {
 
       <div className="mt-4 pt-3 border-t border-line">
         <div className="flex items-center justify-between label mb-2">
-          <span>recently routed</span>
-          <span className="mono normal-case tracking-normal text-[10px]">auto</span>
+          <span>{t.paths.recentlyRouted}</span>
+          <span className="mono normal-case tracking-normal text-[10px]">{t.paths.auto}</span>
         </div>
         <div className="space-y-1.5">
           {ROUTED_FILES.map((f) => (
@@ -810,16 +818,17 @@ export function PathVarsDemo() {
 /* ---------- Per-host strategies ---------- */
 
 const HOSTS = [
-  { name: 'cdn.example', tag: 'CDN', chunks: 8, chips: ['Chrome UA', '30s timeout'] },
-  { name: 'slow.host', tag: 'SLW', chunks: 2, chips: ['retry ×3', '90s timeout'] },
+  { name: 'cdn.example', tag: 'CDN', chunks: 8, chips: 'cdn' as const },
+  { name: 'slow.host', tag: 'SLW', chunks: 2, chips: 'slow' as const },
 ];
 
-export function HostsDemo() {
+export function HostsDemo({ lang }: { lang: Lang }) {
+  const t = copy[lang].demos;
   return (
     <div className="stage">
       <div className="flex items-center justify-between mb-4">
-        <span className="label">per host</span>
-        <span className="mono text-[10px] text-muted">auto-tuned</span>
+        <span className="label">{t.hosts.perHost}</span>
+        <span className="mono text-[10px] text-muted">{t.hosts.autoTuned}</span>
       </div>
       <div className="space-y-2">
         {HOSTS.map((h) => (
@@ -829,7 +838,7 @@ export function HostsDemo() {
                 <span className="w-7 h-7 rounded-lg bg-surface-2 border border-white/[0.06] grid place-items-center mono text-[9px] text-primary">{h.tag}</span>
                 <span className="mono text-xs">{h.name}</span>
               </div>
-              <span className="mono text-[10px] text-muted">{h.chunks} chunks</span>
+              <span className="mono text-[10px] text-muted">{t.hosts.chunks(h.chunks)}</span>
             </div>
             <div className="flex items-center gap-1">
               {Array.from({ length: 8 }, (_, i) => (
@@ -841,7 +850,7 @@ export function HostsDemo() {
               ))}
             </div>
             <div className="mt-2.5 flex gap-1.5">
-              {h.chips.map((c) => (
+              {t.hosts.chips[h.chips].map((c) => (
                 <span key={c} className="mono text-[9px] px-1.5 py-0.5 rounded border border-line text-muted">{c}</span>
               ))}
             </div>

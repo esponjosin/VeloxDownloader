@@ -1,6 +1,6 @@
 # Velox Downloader
 
-**Velox Downloader** (by [z3mog](https://github.com/z3mog), [github.com/z3mog/VeloxDownloader](https://github.com/z3mog/VeloxDownloader)) is an open-source desktop download manager for Windows and Linux (x64), built with **Rust**, **Tauri 2**, **React**, and **TypeScript**. Its Rust download engine captures browser downloads via native messaging from **Chrome, Chromium, Edge, Brave, and Firefox** extensions and processes them with parallel HTTP Range chunks, token-bucket speed limits, queues, CDN link recovery, and checkpoint-based resume after restarts.
+**Velox Downloader** (by [Zemog](https://github.com/z3mog), [github.com/z3mog/VeloxDownloader](https://github.com/z3mog/VeloxDownloader)) is an open-source desktop download manager for Windows and Linux (x64), built with **Rust**, **Tauri 2**, **React**, and **TypeScript**. Its Rust download engine captures browser downloads via native messaging from **Chrome, Chromium, Edge, Brave, and Firefox** extensions and processes them with parallel HTTP Range chunks, token-bucket speed limits, queues, CDN link recovery, and checkpoint-based resume after restarts.
 
 ---
 
@@ -290,7 +290,7 @@ Velox V2/
 
 Velox Downloader is licensed under the [GNU Affero General Public License v3.0](https://www.gnu.org/licenses/agpl-3.0.html).
 
-Copyright (c) 2026 z3mog.
+Copyright (c) 2026 Zemog.
 
 You may use, modify, and distribute the software, provided that:
 

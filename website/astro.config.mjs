@@ -3,8 +3,8 @@ import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
-  site: 'https://z3mog.github.io',
-  base: '/VeloxDownloader',
+  site: 'https://velox.zemog.dev',
+  base: '/',
   output: 'static',
   integrations: [react()],
   vite: {

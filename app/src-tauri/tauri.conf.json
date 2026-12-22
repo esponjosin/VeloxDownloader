@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "VeloxDownloader",
   "version": "0.3.2",
-  "identifier": "com.esponjosin.veloxdownloader",
+  "identifier": "com.z3mog.veloxdownloader",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",

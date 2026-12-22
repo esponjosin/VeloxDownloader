@@ -1,5 +1,5 @@
 pub const DEFAULT_MANIFEST_URL: &str =
-    "https://github.com/esponjosin/VeloxDownloader/releases/latest/download/manifest.json";
+    "https://github.com/z3mog/VeloxDownloader/releases/latest/download/manifest.json";
 
 /// Base64-encoded minisign public key, identical in format to the output of
 /// `tauri signer generate` (`<key>.key.pub`). Replace with the real key before release.
@@ -10,7 +10,7 @@ pub const V2_EXTENSION_ID: &str = "cbfpdonghfmphhkgeffddlkglkkgjen";
 pub const V3_EXTENSION_ID: &str = "kbdkkflcgmgmcchhdcbkpphhmdobnpim";
 
 pub const NATIVE_HOST_NAME: &str = "com.velox.downloader";
-pub const NATIVE_HOST_FIREFOX_IDS: [&str; 1] = ["velox@downloader.esponjosin"];
+pub const NATIVE_HOST_FIREFOX_IDS: [&str; 1] = ["velox@downloader.z3mog"];
 
 pub const MAX_EXTRACT_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 pub const MAX_EXTRACT_ENTRIES: usize = 20_000;

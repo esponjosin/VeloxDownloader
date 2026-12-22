@@ -3,7 +3,7 @@ import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
-  site: 'https://esponjosin.github.io',
+  site: 'https://z3mog.github.io',
   base: '/VeloxDownloader',
   output: 'static',
   integrations: [react()],

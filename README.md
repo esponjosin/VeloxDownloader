@@ -1,6 +1,6 @@
 # Velox Downloader
 
-**Velox Downloader** (by [esponjosin](https://github.com/esponjosin), [github.com/esponjosin/VeloxDownloader](https://github.com/esponjosin/VeloxDownloader)) is an open-source desktop download manager for Windows and Linux (x64), built with **Rust**, **Tauri 2**, **React**, and **TypeScript**. Its Rust download engine captures browser downloads via native messaging from **Chrome, Chromium, Edge, Brave, and Firefox** extensions and processes them with parallel HTTP Range chunks, token-bucket speed limits, queues, CDN link recovery, and checkpoint-based resume after restarts.
+**Velox Downloader** (by [z3mog](https://github.com/z3mog), [github.com/z3mog/VeloxDownloader](https://github.com/z3mog/VeloxDownloader)) is an open-source desktop download manager for Windows and Linux (x64), built with **Rust**, **Tauri 2**, **React**, and **TypeScript**. Its Rust download engine captures browser downloads via native messaging from **Chrome, Chromium, Edge, Brave, and Firefox** extensions and processes them with parallel HTTP Range chunks, token-bucket speed limits, queues, CDN link recovery, and checkpoint-based resume after restarts.
 
 ---
 
@@ -39,7 +39,7 @@
 
 Download the installer:
 
-- [velox-downloader-setup-windows-x64.exe](https://github.com/esponjosin/VeloxDownloader/releases/latest/download/velox-downloader-setup-windows-x64.exe)
+- [velox-downloader-setup-windows-x64.exe](https://github.com/z3mog/VeloxDownloader/releases/latest/download/velox-downloader-setup-windows-x64.exe)
 
 Run it normally. Velox installs per user in `%LOCALAPPDATA%\Programs\VeloxDownloader` (no administrator rights required), adds an entry to **Installed apps**, creates a Start Menu shortcut, and optionally a desktop shortcut.
 
@@ -50,7 +50,7 @@ Run it normally. Velox installs per user in `%LOCALAPPDATA%\Programs\VeloxDownlo
 Download the installer and mark it executable:
 
 ```bash
-curl -LO https://github.com/esponjosin/VeloxDownloader/releases/latest/download/velox-downloader-setup-linux-x64
+curl -LO https://github.com/z3mog/VeloxDownloader/releases/latest/download/velox-downloader-setup-linux-x64
 chmod +x velox-downloader-setup-linux-x64
 ./velox-downloader-setup-linux-x64
 ```
@@ -290,7 +290,7 @@ Velox V2/
 
 Velox Downloader is licensed under the [GNU Affero General Public License v3.0](https://www.gnu.org/licenses/agpl-3.0.html).
 
-Copyright (c) 2026 esponjosin.
+Copyright (c) 2026 z3mog.
 
 You may use, modify, and distribute the software, provided that:
 

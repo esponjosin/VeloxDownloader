@@ -12,7 +12,7 @@ if (!tag) {
 }
 const version = tag.replace(/^v/, '')
 const distDir = path.join(root, 'dist')
-const repo = 'esponjosin/VeloxDownloader'
+const repo = 'z3mog/VeloxDownloader'
 
 const platforms = {}
 const entries = [

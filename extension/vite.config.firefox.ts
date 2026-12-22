@@ -17,7 +17,7 @@ export default mergeConfig(
           },
           browser_specific_settings: {
             gecko: {
-              id: 'velox@downloader.esponjosin',
+              id: 'velox@downloader.z3mog',
               data_collection_permissions: {
                 required: ["none"]
               }

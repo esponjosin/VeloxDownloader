@@ -6,7 +6,7 @@ pub const NATIVE_HOST_NAME: &str = "com.velox.downloader";
 const V1_EXTENSION_ID: &str = "denchmdangcaaghjoffnpincbhbfgjmk";
 const V2_EXTENSION_ID: &str = "cbfpdonghfmphhkgeffddlkglkkgjen";
 const V3_EXTENSION_ID: &str = "kbdkkflcgmgmcchhdcbkpphhmdobnpim";
-const FIREFOX_EXTENSIONS: [&str; 1] = ["velox@downloader.esponjosin"];
+const FIREFOX_EXTENSIONS: [&str; 1] = ["velox@downloader.z3mog"];
 
 fn chrome_origins() -> Vec<String> {
     vec![

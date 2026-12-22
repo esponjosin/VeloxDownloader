@@ -16,7 +16,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::AsyncWriteExt;
 
 const DEFAULT_MANIFEST_URL: &str =
-    "https://github.com/esponjosin/VeloxDownloader/releases/latest/download/manifest.json";
+    "https://github.com/z3mog/VeloxDownloader/releases/latest/download/manifest.json";
 /// Same minisign public key embedded in the installer.
 const PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDYyNjQzNkZCNDREODA1MkEKUldRcUJkaEUrelprWWx6aWl6N2VUQVpqbzJTYTV6VytISy8rbklLeGR3M1lJZmU2ZXd2djBrZGQK";
 const USER_AGENT: &str = "VeloxDownloader";
@@ -580,7 +580,7 @@ pub async fn check_for_updates(app: AppHandle) -> Result<serde_json::Value, Stri
             "latestVersion": version,
             "isNewer": true,
             "releaseNotes": notes,
-            "htmlUrl": format!("https://github.com/esponjosin/VeloxDownloader/releases/tag/v{version}"),
+            "htmlUrl": format!("https://github.com/z3mog/VeloxDownloader/releases/tag/v{version}"),
             "ready": true,
             "downloading": false,
             "status": status,
@@ -590,7 +590,7 @@ pub async fn check_for_updates(app: AppHandle) -> Result<serde_json::Value, Stri
             "latestVersion": version,
             "isNewer": true,
             "releaseNotes": notes,
-            "htmlUrl": format!("https://github.com/esponjosin/VeloxDownloader/releases/tag/v{version}"),
+            "htmlUrl": format!("https://github.com/z3mog/VeloxDownloader/releases/tag/v{version}"),
             "ready": false,
             "downloading": true,
             "percent": percent,

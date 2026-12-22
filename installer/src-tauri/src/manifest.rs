@@ -123,7 +123,7 @@ mod tests {
         platforms.insert(
             "windows-x86_64".to_string(),
             PlatformEntry {
-                url: "https://github.com/esponjosin/VeloxDownloader/releases/download/v1/a.tar.zst".to_string(),
+                url: "https://github.com/z3mog/VeloxDownloader/releases/download/v1/a.tar.zst".to_string(),
                 sha256: "a".repeat(64),
                 size: 10,
             },
@@ -131,7 +131,7 @@ mod tests {
         platforms.insert(
             "linux-x86_64".to_string(),
             PlatformEntry {
-                url: "https://github.com/esponjosin/VeloxDownloader/releases/download/v1/b.tar.zst".to_string(),
+                url: "https://github.com/z3mog/VeloxDownloader/releases/download/v1/b.tar.zst".to_string(),
                 sha256: "b".repeat(64),
                 size: 10,
             },

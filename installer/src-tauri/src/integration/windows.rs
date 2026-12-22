@@ -203,7 +203,7 @@ fn write_uninstall_entry(install_dir: &Path, app_exe: &Path, version: &str) -> R
     key.set_value("EstimatedSize", &directory_size_kb(install_dir))?;
     key.set_value(
         "URLInfoAbout",
-        &"https://github.com/esponjosin/VeloxDownloader",
+        &"https://github.com/z3mog/VeloxDownloader",
     )?;
     Ok(())
 }

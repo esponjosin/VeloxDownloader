@@ -99,7 +99,7 @@ After installing the desktop app:
 
 1. **Run the app once** — the app registers the native messaging host on every startup for Chrome, Chromium, Edge, Brave, and Firefox.
 2. **Chrome / Chromium / Edge / Brave:** load `dist_chrome/` as an unpacked extension or install the packaged extension.
-3. **Firefox:** load `dist_firefox/` as a temporary add-on.
+3. **Firefox:** install from [Firefox Add-ons](https://addons.mozilla.org/es-ES/firefox/addon/velox-downloader/) or load `dist_firefox/` as a temporary add-on.
 
 > **Important: disable the browser download-location dialog.** Browser capture only works reliably when the browser saves downloads directly to its default folder. If the native “Save As” / “ask where to save” dialog is enabled, captured downloads can fail to be captured or get stuck reopening the dialog.
 >
